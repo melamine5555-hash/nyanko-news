@@ -64,6 +64,12 @@ export default {
         }
       }
 
+// デバッグ用（確認できたら消す）
+const debugInfo =
+  "official status: " + officialRes.status +
+  " / xml length: " + officialXml.length +
+  " / saved: " + oCount;
+      
       // ===== 3. DBから最新を取得 =====
       const { results } = await env.DB.prepare(
         `SELECT title, link, date, source FROM news ORDER BY date DESC, id DESC LIMIT 20`
@@ -138,6 +144,8 @@ export default {
 <body>
   <h1>ポノス・にゃんこニュースまとめ</h1>
   <p>PR TIMES と 公式サイトのニュースを自動でまとめています。</p>
+
+<p>` + debugInfo + `</p>
   
   ${newsHtml}
 
