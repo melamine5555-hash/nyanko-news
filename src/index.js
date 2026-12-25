@@ -1,40 +1,50 @@
 export default {
   async fetch(request, env, ctx) {
     try {
+      // ===== 1. RSSを取得してDBに保存 =====
       const rssUrl = "https://prtimes.jp/companyrdf.php?company_id=36495";
       const response = await fetch(rssUrl);
       const xmlText = await response.text();
 
-      const items = [];
       const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
       let match;
       let count = 0;
 
-      while ((match = itemRegex.exec(xmlText)) !== null && count < 15) {
+      while ((match = itemRegex.exec(xmlText)) !== null && count < 20) {
         const itemContent = match[1];
         const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
         const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
         const dateMatch = itemContent.match(/<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i);
 
         if (titleMatch && linkMatch) {
-          items.push({
-            title: titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim(),
-            link: linkMatch[1].trim(),
-            date: dateMatch ? dateMatch[1].trim().slice(0, 10) : ""
-          });
+          const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
+          const link = linkMatch[1].trim();
+          const date = dateMatch ? dateMatch[1].trim().slice(0, 10) : "";
+
+          // 同じlinkは無視して保存（重複防止）
+          await env.DB.prepare(
+            `INSERT OR IGNORE INTO news (title, link, date) VALUES (?, ?, ?)`
+          ).bind(title, link, date).run();
+
           count++;
         }
       }
 
+      // ===== 2. DBから最新15件を取得 =====
+      const { results } = await env.DB.prepare(
+        `SELECT title, link, date FROM news ORDER BY date DESC, id DESC LIMIT 15`
+      ).all();
+
+      // ===== 3. HTMLを生成 =====
       let newsHtml = "";
-      if (items.length === 0) {
+      if (!results || results.length === 0) {
         newsHtml = "<p>ニュースを取得できませんでした。</p>";
       } else {
-        items.forEach(item => {
+        results.forEach(item => {
           newsHtml += `
             <div class="news-item">
-              <div class="date">${item.date}</div>
-              <a href="${item.link}" target="_blank" rel="noopener"> ${item.title}</a>
+              <div class="date">${item.date || ""}</div>
+              <a href="\( {item.link}" target="_blank" rel="noopener"> \){item.title}</a>
             </div>
           `;
         });
@@ -106,7 +116,7 @@ export default {
       return new Response(html, {
         headers: {
           "content-type": "text/html;charset=UTF-8",
-          "Cache-Control": "public, max-age=600"
+          "Cache-Control": "public, max-age=300"
         },
       });
     } catch (err) {
