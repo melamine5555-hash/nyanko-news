@@ -124,3 +124,28 @@ export default {
     }
   },
 };
+// ===== 公式サイト (ponos.jp/news) も取得して保存 =====
+const officialRes = await fetch("https://www.ponos.jp/news/");
+const officialHtml = await officialRes.text();
+
+// 記事リンクを抽出（ /news/年/月/ のURL ）
+const officialRegex = /<a[^>]+href="(https?:\/\/www\.ponos\.jp\/news\/\d{4}\/\d{2}\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+let oMatch;
+const seen = new Set();
+
+while ((oMatch = officialRegex.exec(officialHtml)) !== null) {
+  const link = oMatch[1].trim();
+  let title = oMatch[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+
+  if (!title || title.length < 5 || seen.has(link)) continue;
+  if (link.includes("/page/")) continue; // ページネーションを除外
+  seen.add(link);
+
+  // URLから日付を作る（例: /2026/12/ → 2026-12-01）
+  const dateMatch = link.match(/\/news\/(\d{4})\/(\d{2})\//);
+  const date = dateMatch ? `\( {dateMatch[1]}- \){dateMatch[2]}-01` : "";
+
+  await env.DB.prepare(
+    `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
+  ).bind(title, link, date, "official").run();
+}
