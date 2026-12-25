@@ -2,68 +2,73 @@ export default {
   async fetch(request, env, ctx) {
     try {
       // ===== 1. PR TIMES のRSSを取得してDBに保存 =====
-const rssUrl = "https://prtimes.jp/companyrdf.php?company_id=36495";
-const response = await fetch(rssUrl);
-const xmlText = await response.text();
+      const rssUrl = "https://prtimes.jp/companyrdf.php?company_id=36495";
+      const response = await fetch(rssUrl);
+      const xmlText = await response.text();
 
-const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
-let match;
-let count = 0;
+      const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
+      let match;
+      let count = 0;
 
-while ((match = itemRegex.exec(xmlText)) !== null && count < 20) {
-  const itemContent = match[1];
-  const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
-  const dateMatch = itemContent.match(/<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i);
+      while ((match = itemRegex.exec(xmlText)) !== null && count < 20) {
+        const itemContent = match[1];
+        const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+        const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
+        const dateMatch = itemContent.match(/<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i);
 
-  if (titleMatch && linkMatch) {
-    const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
-    const link = linkMatch[1].trim();
-    const date = dateMatch ? dateMatch[1].trim().slice(0, 10) : "";
+        if (titleMatch && linkMatch) {
+          const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
+          const link = linkMatch[1].trim();
+          const date = dateMatch ? dateMatch[1].trim().slice(0, 10) : "";
 
-    await env.DB.prepare(
-      `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
-    ).bind(title, link, date, "prtimes").run();
+          await env.DB.prepare(
+            `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
+          ).bind(title, link, date, "prtimes").run();
 
-    count++;
-  }
-}
+          count++;
+        }
+      }
 
-// ===== 2. 公式サイト (ponos.jp/news) も取得してDBに保存 =====
-const officialRes = await fetch("https://www.ponos.jp/news/");
-const officialHtml = await officialRes.text();
+      // ===== 2. 公式サイト (ponos.jp/news) も取得してDBに保存 =====
+      const officialRes = await fetch("https://www.ponos.jp/news/");
+      const officialHtml = await officialRes.text();
 
-const officialRegex = /<a[^>]+href="(https?:\/\/www\.ponos\.jp\/news\/\d{4}\/\d{2}\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
-let oMatch;
-const seen = new Set();
+      const officialRegex = /<a[^>]+href="(https?:\/\/www\.ponos\.jp\/news\/\d{4}\/\d{2}\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+      let oMatch;
+      const seen = new Set();
 
-while ((oMatch = officialRegex.exec(officialHtml)) !== null) {
-  const link = oMatch[1].trim();
-  let title = oMatch[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+      while ((oMatch = officialRegex.exec(officialHtml)) !== null) {
+        const link = oMatch[1].trim();
+        let title = oMatch[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
 
-  if (!title || title.length < 5 || seen.has(link)) continue;
-  if (link.includes("/page/")) continue;
-  seen.add(link);
+        if (!title || title.length < 5 || seen.has(link)) continue;
+        if (link.includes("/page/")) continue;
+        seen.add(link);
 
-  const dateMatch2 = link.match(/\/news\/(\d{4})\/(\d{2})\//);
-  const date = dateMatch2 ? `\( {dateMatch2[1]}- \){dateMatch2[2]}-01` : "";
+        const dateMatch2 = link.match(/\/news\/(\d{4})\/(\d{2})\//);
+        const date = dateMatch2 ? `\( {dateMatch2[1]}- \){dateMatch2[2]}-01` : "";
 
-  await env.DB.prepare(
-      // ===== 2. DBから最新15件を取得 =====
+        await env.DB.prepare(
+          `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
+        ).bind(title, link, date, "official").run();
+      }
+
+      // ===== 3. DBから最新を取得 =====
       const { results } = await env.DB.prepare(
-        `SELECT title, link, date FROM news ORDER BY date DESC, id DESC LIMIT 15`
+        `SELECT title, link, date, source FROM news ORDER BY date DESC, id DESC LIMIT 20`
       ).all();
 
-      // ===== 3. HTMLを生成 =====
+      // ===== 4. HTMLを生成 =====
       let newsHtml = "";
       if (!results || results.length === 0) {
         newsHtml = "<p>ニュースを取得できませんでした。</p>";
       } else {
         results.forEach(item => {
+          const sourceLabel = item.source === "official" ? "公式" : "PR TIMES";
           newsHtml += `
             <div class="news-item">
-              <div class="date">${item.date || ""}</div>
-              <a href="${item.link}" target="_blank" rel="noopener"> ${item.title}</a>
+              <div class="date">${item.date || ""} · ${sourceLabel}</div>
+              <a href="\( {item.link}" target="_blank" rel="noopener"> \){item.title}</a>
             </div>
           `;
         });
@@ -121,7 +126,7 @@ while ((oMatch = officialRegex.exec(officialHtml)) !== null) {
 </head>
 <body>
   <h1>ポノス・にゃんこニュースまとめ</h1>
-  <p>まずはPR TIMESの最新プレスリリースを自動表示しています。将来的には他のサイトからも。</p>
+  <p>PR TIMES と 公式サイトのニュースを自動でまとめています。</p>
   
   ${newsHtml}
 
