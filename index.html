@@ -1,49 +1,4 @@
-export default {
-  async fetch(request, env, ctx) {
-    try {
-      // ポノスのPR TIMES RSSを取得
-      const rssUrl = "https://prtimes.jp/companyrdf.php?company_id=36495";
-      const response = await fetch(rssUrl);
-      const xmlText = await response.text();
-
-      // 簡易的にタイトルとリンクを抜き出す
-      const items = [];
-      const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
-      let match;
-      let count = 0;
-
-      while ((match = itemRegex.exec(xmlText)) !== null && count < 15) {
-        const itemContent = match[1];
-        const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-        const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
-        const dateMatch = itemContent.match(/<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i);
-
-        if (titleMatch && linkMatch) {
-          items.push({
-            title: titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim(),
-            link: linkMatch[1].trim(),
-            date: dateMatch ? dateMatch[1].trim().slice(0, 10) : ""
-          });
-          count++;
-        }
-      }
-
-      // HTMLを生成
-      let newsHtml = "";
-      if (items.length === 0) {
-        newsHtml = "<p>ニュースを取得できませんでした。</p>";
-      } else {
-        items.forEach(item => {
-          newsHtml += `
-            <div class="news-item">
-              <div class="date">${item.date}</div>
-              <a href="\( {item.link}" target="_blank" rel="noopener"> \){item.title}</a>
-            </div>
-          `;
-        });
-      }
-
-      const html = `<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
@@ -56,64 +11,13 @@ export default {
       margin: 40px auto;
       padding: 0 20px;
       line-height: 1.6;
-      background: #fafafa;
-      color: #333;
     }
-    h1 {
-      color: #e67e22;
-      border-bottom: 3px solid #e67e22;
-      padding-bottom: 10px;
-    }
-    .news-item {
-      background: white;
-      padding: 16px 20px;
-      margin-bottom: 12px;
-      border-radius: 8px;
-      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
-    }
-    .news-item a {
-      color: #2c3e50;
-      text-decoration: none;
-      font-weight: 500;
-    }
-    .news-item a:hover {
-      color: #e67e22;
-      text-decoration: underline;
-    }
-    .date {
-      color: #888;
-      font-size: 0.85em;
-      margin-bottom: 4px;
-    }
-    .footer {
-      margin-top: 40px;
-      font-size: 0.85em;
-      color: #999;
-      text-align: center;
-    }
+    h1 { color: #e67e22; }
   </style>
 </head>
 <body>
   <h1>ポノス・にゃんこニュースまとめ</h1>
-  <p>まずはPR TIMESの最新プレスリリースを自動表示しています。将来的には他のサイトからも。</p>
-  
-  ${newsHtml}
-
-  <div class="footer">
-    データ提供：<a href="https://prtimes.jp/main/html/searchrlp/company_id/36495" target="_blank">PR TIMES（ポノス株式会社）</a><br>
-    公式ニュース：<a href="https://www.ponos.jp/news/" target="_blank">ponos.jp/news</a>
-  </div>
+  <p>Cloudflare Pagesで公開準備中です。</p>
+  <p>後で公式ニュースやPR TIMESの情報などを自動表示します。</p>
 </body>
-</html>`;
-
-      return new Response(html, {
-        headers: {
-          "content-type": "text/html;charset=UTF-8",
-          "Cache-Control": "public, max-age=600" // 10分キャッシュ
-        },
-      });
-    } catch (err) {
-      return new Response("エラーが発生しました: " + err.message, { status: 500 });
-    }
-  },
-};
+</html>
