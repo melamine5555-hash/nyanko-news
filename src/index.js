@@ -34,7 +34,7 @@ export default {
           newsHtml += `
             <div class="news-item">
               <div class="date">${item.date}</div>
-              <a href="\( {item.link}" target="_blank" rel="noopener"> \){item.title}</a>
+              <a href="${item.link}" target="_blank" rel="noopener"> ${item.title}</a>
             </div>
           `;
         });
