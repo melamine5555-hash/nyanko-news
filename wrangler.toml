@@ -1,7 +1,0 @@
-name = "nyanko-news"
-main = "src/index.js"   # もし違う場合は後で修正
-compatibility_date = "2024-12-01"
-
-[[d1_databases]]
-binding = "DB"
-database_id = "19e51102-514c-4892-990b-b8026dd34716"
