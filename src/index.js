@@ -1,35 +1,54 @@
 export default {
   async fetch(request, env, ctx) {
     try {
-      // ===== 1. RSSを取得してDBに保存 =====
-      const rssUrl = "https://prtimes.jp/companyrdf.php?company_id=36495";
-      const response = await fetch(rssUrl);
-      const xmlText = await response.text();
+      // ===== 1. PR TIMES のRSSを取得してDBに保存 =====
+const rssUrl = "https://prtimes.jp/companyrdf.php?company_id=36495";
+const response = await fetch(rssUrl);
+const xmlText = await response.text();
 
-      const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
-      let match;
-      let count = 0;
+const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
+let match;
+let count = 0;
 
-      while ((match = itemRegex.exec(xmlText)) !== null && count < 20) {
-        const itemContent = match[1];
-        const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-        const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
-        const dateMatch = itemContent.match(/<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i);
+while ((match = itemRegex.exec(xmlText)) !== null && count < 20) {
+  const itemContent = match[1];
+  const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
+  const dateMatch = itemContent.match(/<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i);
 
-        if (titleMatch && linkMatch) {
-          const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
-          const link = linkMatch[1].trim();
-          const date = dateMatch ? dateMatch[1].trim().slice(0, 10) : "";
+  if (titleMatch && linkMatch) {
+    const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
+    const link = linkMatch[1].trim();
+    const date = dateMatch ? dateMatch[1].trim().slice(0, 10) : "";
 
-          // 同じlinkは無視して保存（重複防止）
-          await env.DB.prepare(
-            `INSERT OR IGNORE INTO news (title, link, date) VALUES (?, ?, ?)`
-          ).bind(title, link, date).run();
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
+    ).bind(title, link, date, "prtimes").run();
 
-          count++;
-        }
-      }
+    count++;
+  }
+}
 
+// ===== 2. 公式サイト (ponos.jp/news) も取得してDBに保存 =====
+const officialRes = await fetch("https://www.ponos.jp/news/");
+const officialHtml = await officialRes.text();
+
+const officialRegex = /<a[^>]+href="(https?:\/\/www\.ponos\.jp\/news\/\d{4}\/\d{2}\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+let oMatch;
+const seen = new Set();
+
+while ((oMatch = officialRegex.exec(officialHtml)) !== null) {
+  const link = oMatch[1].trim();
+  let title = oMatch[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+
+  if (!title || title.length < 5 || seen.has(link)) continue;
+  if (link.includes("/page/")) continue;
+  seen.add(link);
+
+  const dateMatch2 = link.match(/\/news\/(\d{4})\/(\d{2})\//);
+  const date = dateMatch2 ? `\( {dateMatch2[1]}- \){dateMatch2[2]}-01` : "";
+
+  await env.DB.prepare(
       // ===== 2. DBから最新15件を取得 =====
       const { results } = await env.DB.prepare(
         `SELECT title, link, date FROM news ORDER BY date DESC, id DESC LIMIT 15`
@@ -124,28 +143,3 @@ export default {
     }
   },
 };
-// ===== 公式サイト (ponos.jp/news) も取得して保存 =====
-const officialRes = await fetch("https://www.ponos.jp/news/");
-const officialHtml = await officialRes.text();
-
-// 記事リンクを抽出（ /news/年/月/ のURL ）
-const officialRegex = /<a[^>]+href="(https?:\/\/www\.ponos\.jp\/news\/\d{4}\/\d{2}\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
-let oMatch;
-const seen = new Set();
-
-while ((oMatch = officialRegex.exec(officialHtml)) !== null) {
-  const link = oMatch[1].trim();
-  let title = oMatch[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-
-  if (!title || title.length < 5 || seen.has(link)) continue;
-  if (link.includes("/page/")) continue; // ページネーションを除外
-  seen.add(link);
-
-  // URLから日付を作る（例: /2026/12/ → 2026-12-01）
-  const dateMatch = link.match(/\/news\/(\d{4})\/(\d{2})\//);
-  const date = dateMatch ? `\( {dateMatch[1]}- \){dateMatch[2]}-01` : "";
-
-  await env.DB.prepare(
-    `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
-  ).bind(title, link, date, "official").run();
-}
