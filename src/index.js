@@ -1,17 +1,17 @@
-// ===== データ提供元マスタ（ここに追加していく） =====
+// ===== ニュース提供元マスタ（ここに追加していく） =====
 const DATA_SOURCES = [
   {
     key: "ponosjp",
     name: "ポノス公式HP",
     url: "https://www.ponos.jp/news/",
-    description: "ポノス株式会社の公式サイト・お知らせ一覧。",
+    description: "ポノス株式会社（にゃんこ大戦争の運営）の公式サイト",
     filterPath: "/ponosjp",
   },
   {
     key: "prtimes",
     name: "PR TIMES（ポノス株式会社）",
     url: "https://prtimes.jp/main/html/searchrlp/company_id/36495",
-    description: "プレスリリース配信サービス上の公式リリース一覧。",
+    description: "プレスリリース配信サービス「PR TIMES」に配信されたポノス株式会社の公式リリース",
     filterPath: "/prtimes",
   },
 ];
@@ -59,7 +59,7 @@ export default {
         pageTitle = "PR TIMES ニュース";
       } else if (path === "/sources") {
         isSourcesPage = true;
-        pageTitle = "データ提供元一覧";
+        pageTitle = "ニュース提供元一覧";
       } else if (path === "/profile") {
         isProfilePage = true;
         pageTitle = "管理人プロフィール";
@@ -70,7 +70,7 @@ export default {
       // 共通フッター
       const footerHtml = `
         <div class="footer">
-          <a href="/sources">データ提供元一覧</a> ·
+          <a href="/sources">ニュース提供元一覧</a> ·
           <a href="/profile">管理人プロフィール</a>
         </div>
       `;
@@ -125,7 +125,7 @@ export default {
         }
       `;
 
-      // データ提供元一覧ページ
+      // ニュース提供元一覧ページ
       if (isSourcesPage) {
         const sourceCardsHtml = DATA_SOURCES.map(
           (src) => `
@@ -193,7 +193,7 @@ export default {
   <p style="margin-bottom: 20px;">
     <a href="/" style="color: #e67e22; text-decoration: none;">← ニュース一覧に戻る</a>
   </p>
-  <p>本サイトで収集・掲載しているデータ提供元の一覧です（順次追加予定）。</p>
+  <p>本サイトで収集・掲載しているニュース提供元の一覧です（順次追加予定）。</p>
 
   ${sourceCardsHtml}
 
@@ -434,7 +434,6 @@ export default {
           <a href="/ponosjp" class="${path === "/ponosjp" ? "active" : ""}">ポノス公式</a>
           <a href="/prtimes" class="${path === "/prtimes" ? "active" : ""}">PR TIMES</a>
           <a href="/all" class="${path === "/all" ? "active" : ""}">すべて</a>
-          <a href="/sources" class="${path === "/sources" ? "active" : ""}">提供元</a>
         </nav>
       `;
 
