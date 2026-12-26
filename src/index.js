@@ -13,6 +13,33 @@ if (url.pathname === "/bootstrap-prtimes") {
   });
 }
 
+        if (url.pathname === "/bootstrap-prtimes-auto") {
+      const from = Number(url.searchParams.get("from") || "1");
+      const batch = 25;
+      const maxId = Number(url.searchParams.get("max") || "820");
+      const to = Math.min(from + batch - 1, maxId);
+
+      const n = await scrapePrtimesById(env, from, to);
+      const next = to + 1;
+      const done = next > maxId;
+
+      const html = `<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="UTF-8"><title>PR TIMES bootstrap</title></head>
+<body>
+  <pre>range ${from}-${to}: processed ${n}</pre>
+  <p>${done ? "完了" : `次: ${next}〜${Math.min(next + batch - 1, maxId)}（2秒後に自動）`}</p>
+  <script>
+    ${done ? "" : `setTimeout(function(){ location.href = "/bootstrap-prtimes-auto?from=${next}&max=${maxId}"; }, 2000);`}
+  </script>
+</body>
+</html>`;
+
+      return new Response(html, {
+        headers: { "content-type": "text/html;charset=UTF-8" },
+      });
+    }
+    
     // ===== 通常のページ表示 =====
     try {
       // ===== 1. PR TIMES のRSSを取得してDBに保存 =====
