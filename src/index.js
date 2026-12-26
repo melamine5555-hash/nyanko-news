@@ -423,7 +423,8 @@ export default {
           newsHtml += `
             <div class="news-item">
               <div class="date">
-                ${item.date || ""} · ${sourceLabel}${isNew ? `<span class="new-mark">NEW!</span>` : ""}
+                ${item.date || ""} · ${sourceLabel}
+                ${isNew ? `<span class="new-mark">NEW!</span>` : ""}
               </div>
               <a href="${item.link}" target="_blank" rel="noopener">${item.title}</a>
             </div>
@@ -501,4 +502,296 @@ export default {
       const navHtml = `
         <nav class="nav">
           <a href="/" class="${path === "/" ? "active" : ""}">最新</a>
-          <a href="/ponosjp" class="${path === "/ponosjp" ? "active
+          <a href="/ponosjp" class="${path === "/ponosjp" ? "active" : ""}">ポノス公式</a>
+          <a href="/battlecatsclub" class="${path === "/battlecatsclub" ? "active" : ""}">にゃんこポータル</a>
+          <a href="/prtimes" class="${path === "/prtimes" ? "active" : ""}">PR TIMES</a>
+          <a href="/all" class="${path === "/all" ? "active" : ""}">すべて</a>
+        </nav>
+      `;
+
+      const html = `<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${pageTitle}</title>
+  <style>
+    ${baseStyle}
+    .limit-buttons {
+      margin-bottom: 20px;
+      font-size: 0.9em;
+      color: #666;
+    }
+    .limit-buttons a {
+      display: inline-block;
+      padding: 4px 12px;
+      margin-left: 6px;
+      background: #eee;
+      border-radius: 12px;
+      text-decoration: none;
+      color: #555;
+    }
+    .limit-buttons a.active {
+      background: #e67e22;
+      color: white;
+    }
+    .news-item {
+      background: white;
+      padding: 16px 20px;
+      margin-bottom: 12px;
+      border-radius: 8px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+    .news-item a {
+      color: #2c3e50;
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .news-item a:hover {
+      color: #e67e22;
+      text-decoration: underline;
+    }
+    .date {
+      color: #888;
+      font-size: 0.85em;
+      margin-bottom: 4px;
+    }
+    .more-button {
+      text-align: center;
+      margin: 30px 0;
+    }
+    .more-button a {
+      display: inline-block;
+      padding: 12px 32px;
+      background: #e67e22;
+      color: white;
+      text-decoration: none;
+      border-radius: 8px;
+      font-weight: bold;
+    }
+    .more-button a:hover {
+      background: #d35400;
+    }
+    .pagination {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+      margin: 30px 0;
+      flex-wrap: wrap;
+    }
+    .pagination a {
+      color: #e67e22;
+      text-decoration: none;
+      font-weight: bold;
+      padding: 4px 8px;
+    }
+    .pagination a:hover {
+      text-decoration: underline;
+    }
+    .pagination .disabled {
+      color: #ccc;
+      padding: 4px 8px;
+    }
+    .page-numbers {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .page-numbers a,
+    .page-numbers .current {
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+    .page-numbers .current {
+      background: #e67e22;
+      color: white;
+      font-weight: bold;
+    }
+    .page-numbers .ellipsis {
+      color: #999;
+      padding: 0 4px;
+    }
+    .new-mark {
+      display: inline-block;
+      background: #e74c3c;
+      color: white;
+      font-size: 0.75em;
+      font-weight: bold;
+      padding: 2px 6px;
+      border-radius: 4px;
+      margin-left: 8px;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body>
+  <h1>${pageTitle}</h1>
+  <p>にゃんこ大戦争の非公式ファンサイトです。<br>ポノス公式や各種ニュースサイトを自動でまとめています。</p>
+
+  ${navHtml}
+
+  ${limitButtonsHtml}
+
+  ${newsHtml}
+
+  ${moreButtonHtml}
+  ${paginationHtml}
+
+  ${footerHtml}
+</body>
+</html>`;
+
+      return new Response(html, {
+        headers: {
+          "content-type": "text/html;charset=UTF-8",
+          "Cache-Control": "public, max-age=300",
+        },
+      });
+    } catch (err) {
+      return new Response("エラーが発生しました: " + err.message, { status: 500 });
+    }
+  },
+
+  // ===== Cron で収集のみ実行 =====
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(collectNews(env));
+  },
+};
+
+// ==============================
+// 収集処理（PR TIMES + 公式 + にゃんこポータル）
+// ==============================
+async function collectNews(env) {
+  let prCount = 0;
+  let ponosjpCount = 0;
+  let battlecatsCount = 0;
+
+  // ----- 1. PR TIMES -----
+  try {
+    const rssUrl = "https://prtimes.jp/companyrdf.php?company_id=36495";
+    const response = await fetch(rssUrl);
+    const xmlText = await response.text();
+
+    const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
+    let match;
+
+    while ((match = itemRegex.exec(xmlText)) !== null) {
+      const itemContent = match[1];
+      const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+      const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
+      const dateMatch = itemContent.match(/<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i);
+
+      if (titleMatch && linkMatch) {
+        const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
+        const link = linkMatch[1].trim();
+        const date = dateMatch ? dateMatch[1].trim().slice(0, 10) : "";
+
+        await env.DB.prepare(
+          `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
+        )
+          .bind(title, link, date, "prtimes")
+          .run();
+
+        prCount++;
+      }
+    }
+  } catch (e) {
+    console.error("PR TIMES fetch error:", e);
+  }
+
+  // ----- 2. ポノス公式 RSS -----
+  try {
+    const ponosjpRssUrl = "https://www.ponos.jp/feed/";
+    const ponosjpRes = await fetch(ponosjpRssUrl, {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        Accept: "application/rss+xml, application/xml, text/xml, */*",
+      },
+    });
+    const ponosjpXml = await ponosjpRes.text();
+
+    const ponosjpItemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
+    let pMatch;
+
+    while ((pMatch = ponosjpItemRegex.exec(ponosjpXml)) !== null) {
+      const itemContent = pMatch[1];
+      const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+      const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
+      const dateMatch = itemContent.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i);
+
+      if (titleMatch && linkMatch) {
+        const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
+        const link = linkMatch[1].trim();
+
+        let date = "";
+        if (dateMatch) {
+          const d = new Date(dateMatch[1].trim());
+          if (!isNaN(d.getTime())) {
+            date = d.toISOString().slice(0, 10);
+          }
+        }
+
+        await env.DB.prepare(
+          `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
+        )
+          .bind(title, link, date, "ponosjp")
+          .run();
+
+        ponosjpCount++;
+      }
+    }
+  } catch (e) {
+    console.error("ponosjp RSS fetch error:", e);
+  }
+
+  // ----- 3. にゃんこポータル RSS -----
+  try {
+    const battlecatsUrl = "https://battlecats.club/news/feed/";
+    const res = await fetch(battlecatsUrl, {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        Accept: "application/rss+xml, application/xml, text/xml, */*",
+      },
+    });
+    const xmlText = await res.text();
+
+    const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
+    let match;
+
+    while ((match = itemRegex.exec(xmlText)) !== null) {
+      const itemContent = match[1];
+      const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+      const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
+      const dateMatch =
+        itemContent.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i) ||
+        itemContent.match(/<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i);
+
+      if (titleMatch && linkMatch) {
+        const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
+        const link = linkMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
+
+        let date = "";
+        if (dateMatch) {
+          const rawDate = dateMatch[1].trim();
+          const d = new Date(rawDate);
+          date = !isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : rawDate.slice(0, 10);
+        }
+
+        await env.DB.prepare(
+          `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
+        )
+          .bind(title, link, date, "battlecatsclub")
+          .run();
+
+        battlecatsCount++;
+      }
+    }
+  } catch (e) {
+    console.error("battlecatsclub RSS fetch error:", e);
+  }
+
+  console.log(`Collected: PR TIMES=${prCount}, ponosjp=${ponosjpCount}, battlecatsclub=${battlecatsCount}`);
+}
