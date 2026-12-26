@@ -145,7 +145,7 @@ export default {
         </p>
       
         <div class="profile-card">
-          <div class="profile-name">（名前をここに書く）</div>
+          <div class="profile-name">ガノ</div>
           <p>（一言自己紹介をここに書く）</p>
       
           <div class="profile-section">
@@ -156,8 +156,8 @@ export default {
           <div class="profile-section">
             <h2>SNS</h2>
             <div class="sns-links">
-              <a href="https://x.com/あなたのID" target="_blank" rel="noopener">X</a>
-              <a href="https://www.youtube.com/@あなたのID" target="_blank" rel="noopener">YouTube</a>
+              <a href="https://x.com/mugitesa" target="_blank" rel="noopener">X</a>
+              <a href="https://www.youtube.com/@ガノ-n7c" target="_blank" rel="noopener">YouTube</a>
             </div>
           </div>
         </div>
