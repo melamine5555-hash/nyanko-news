@@ -20,6 +20,7 @@ export default {
       let sourceFilter = null; // null = 全ソース
       let pageTitle = "ポノス・にゃんこニュースまとめ";
       let isMainPage = false;
+      let isProfilePage = false;
 
       if (path === "/" || path === "") {
         isMainPage = true;
@@ -27,16 +28,155 @@ export default {
       } else if (path === "/all") {
         sourceFilter = null;
         pageTitle = "すべてのニュース";
-      } else if (path === "/ponosjp") {          // ← 変更
+      } else if (path === "/ponosjp") {
         sourceFilter = "ponosjp";
         pageTitle = "ポノス公式ニュース";
       } else if (path === "/prtimes") {
         sourceFilter = "prtimes";
         pageTitle = "PR TIMES ニュース";
+      } else if (path === "/profile") {
+        isProfilePage = true;
+        pageTitle = "管理人プロフィール";
       } else {
         return new Response("ページが見つかりません", { status: 404 });
       }
 
+      // 共通フッター
+      const footerHtml = `
+        <div class="footer">
+          データ提供：<a href="https://www.ponos.jp/news/" target="_blank">ポノス公式HP</a><br>
+          <a href="https://prtimes.jp/main/html/searchrlp/company_id/36495" target="_blank">PR TIMES（ポノス株式会社）</a>
+          <br><br>
+          <a href="/profile">管理人プロフィール</a>
+        </div>
+      `;
+      
+      // プロフィールページの場合
+      if (isProfilePage) {
+        const profileHtml = `<!DOCTYPE html>
+      <html lang="ja">
+      <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>管理人プロフィール</title>
+        <style>
+          body {
+            font-family: sans-serif;
+            max-width: 800px;
+            margin: 40px auto;
+            padding: 0 20px;
+            line-height: 1.6;
+            background: #fafafa;
+            color: #333;
+          }
+          h1 {
+            color: #e67e22;
+            border-bottom: 3px solid #e67e22;
+            padding-bottom: 10px;
+          }
+          .nav {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 24px;
+            flex-wrap: wrap;
+          }
+          .nav a {
+            padding: 6px 14px;
+            background: #eee;
+            border-radius: 20px;
+            text-decoration: none;
+            color: #555;
+            font-size: 0.9em;
+          }
+          .nav a.active {
+            background: #e67e22;
+            color: white;
+          }
+          .profile-card {
+            background: white;
+            padding: 28px 24px;
+            border-radius: 8px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+          }
+          .profile-name {
+            font-size: 1.4em;
+            font-weight: bold;
+            margin-bottom: 8px;
+          }
+          .profile-section {
+            margin-top: 24px;
+          }
+          .profile-section h2 {
+            font-size: 1.1em;
+            color: #e67e22;
+            margin-bottom: 8px;
+          }
+          .sns-links {
+            display: flex;
+            gap: 12px;
+            margin-top: 12px;
+          }
+          .sns-links a {
+            display: inline-block;
+            padding: 8px 16px;
+            background: #eee;
+            border-radius: 20px;
+            text-decoration: none;
+            color: #333;
+            font-size: 0.9em;
+          }
+          .sns-links a:hover {
+            background: #e67e22;
+            color: white;
+          }
+          .footer {
+            margin-top: 40px;
+            font-size: 0.85em;
+            color: #999;
+            text-align: center;
+          }
+        </style>
+      </head>
+      <body>
+        <h1>管理人プロフィール</h1>
+      
+        <nav class="nav">
+          <a href="/">最新</a>
+          <a href="/ponosjp">ポノス公式</a>
+          <a href="/prtimes">PR TIMES</a>
+          <a href="/all">すべて</a>
+        </nav>
+      
+        <div class="profile-card">
+          <div class="profile-name">（名前をここに書く）</div>
+          <p>（一言自己紹介をここに書く）</p>
+      
+          <div class="profile-section">
+            <h2>このサイトについて</h2>
+            <p>（サイトを作った理由などをここに書く）</p>
+          </div>
+      
+          <div class="profile-section">
+            <h2>SNS</h2>
+            <div class="sns-links">
+              <a href="https://x.com/あなたのID" target="_blank" rel="noopener">X</a>
+              <a href="https://www.youtube.com/@あなたのID" target="_blank" rel="noopener">YouTube</a>
+            </div>
+          </div>
+        </div>
+      
+        ${footerHtml}
+      </body>
+      </html>`;
+      
+        return new Response(profileHtml, {
+          headers: {
+            "content-type": "text/html;charset=UTF-8",
+            "Cache-Control": "public, max-age=300",
+          },
+        });
+      }
+      
       // ----- データ取得 -----
       let query, countQuery, binds = [], countBinds = [];
 
@@ -363,10 +503,7 @@ export default {
   ${moreButtonHtml}
   ${paginationHtml}
 
-  <div class="footer">
-    データ提供：<a href="https://www.ponos.jp/news/" target="_blank">ポノス公式HP</a><br>
-    <a href="https://prtimes.jp/main/html/searchrlp/company_id/36495" target="_blank">PR TIMES（ポノス株式会社）</a>
-  </div>
+  ${footerHtml}
 </body>
 </html>`;
 
