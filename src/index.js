@@ -7,6 +7,13 @@ const DATA_SOURCES = [
     description: "ポノス株式会社（にゃんこ大戦争の運営）公式サイトのニュース一覧を取得しています。",
     filterPath: "/ponosjp",
   },
+{
+    key: "battlecatsclub",
+    name: "にゃんこポータル",
+    url: "https://battlecats.club/news/",
+    description: "にゃんこ大戦争公式サイト「にゃんこポータル」のニュース一覧を取得しています。",
+    filterPath: "/battlecatsclub",
+  },
   {
     key: "prtimes",
     name: "PR TIMES（ポノス株式会社）",
@@ -54,6 +61,9 @@ export default {
       } else if (path === "/ponosjp") {
         sourceFilter = "ponosjp";
         pageTitle = "ポノス公式ニュース";
+      } else if (path === "/battlecatsclub") {
+        sourceFilter = "battlecatsclub";
+        pageTitle = "にゃんこポータル ニュース";
       } else if (path === "/prtimes") {
         sourceFilter = "prtimes";
         pageTitle = "PR TIMES ニュース";
@@ -432,6 +442,7 @@ export default {
         <nav class="nav">
           <a href="/" class="${path === "/" ? "active" : ""}">最新</a>
           <a href="/ponosjp" class="${path === "/ponosjp" ? "active" : ""}">ポノス公式</a>
+<a href="/battlecatsclub" class="${path === "/battlecatsclub" ? "active" : ""}">にゃんこポータル</a>
           <a href="/prtimes" class="${path === "/prtimes" ? "active" : ""}">PR TIMES</a>
           <a href="/all" class="${path === "/all" ? "active" : ""}">すべて</a>
         </nav>
