@@ -1,3 +1,18 @@
+//過去分をDBに入れる用
+async fetch(request, env, ctx) {
+  const url = new URL(request.url);
+
+  // 例: /bootstrap-official?from=1&to=20
+  if (url.pathname === "/bootstrap-official") {
+    const from = Number(url.searchParams.get("from") || "1");
+    const to = Number(url.searchParams.get("to") || "20");
+    const n = await scrapeOfficialPages(env, from, to);
+    return new Response(`official pages ${from}-${to} done (processed ${n})`, {
+      headers: { "content-type": "text/plain;charset=UTF-8" },
+    });
+  }
+
+//本番用コード
 export default {
   async fetch(request, env, ctx) {
     try {
@@ -30,44 +45,44 @@ export default {
       }
 
       // ===== 2. 公式RSS (ponos.jp/feed) を取得してDBに保存 =====
-const officialRssUrl = "https://www.ponos.jp/feed/";
-const officialRes = await fetch(officialRssUrl, {
-  headers: {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-    "Accept": "application/rss+xml, application/xml, text/xml, */*"
-  }
-});
-const officialXml = await officialRes.text();
+      const officialRssUrl = "https://www.ponos.jp/feed/";
+      const officialRes = await fetch(officialRssUrl, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          "Accept": "application/rss+xml, application/xml, text/xml, */*"
+        }
+      });
+      const officialXml = await officialRes.text();
 
-const officialItemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
-let oMatch;
-let oCount = 0;
+      const officialItemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
+      let oMatch;
+      let oCount = 0;
 
-while ((oMatch = officialItemRegex.exec(officialXml)) !== null) {
-  const itemContent = oMatch[1];
-  const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
-  const dateMatch = itemContent.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i);
+      while ((oMatch = officialItemRegex.exec(officialXml)) !== null) {
+        const itemContent = oMatch[1];
+        const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+        const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
+        const dateMatch = itemContent.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i);
 
-  if (titleMatch && linkMatch) {
-    const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
-    const link = linkMatch[1].trim();
+        if (titleMatch && linkMatch) {
+          const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
+          const link = linkMatch[1].trim();
 
-    let date = "";
-    if (dateMatch) {
-      const d = new Date(dateMatch[1].trim());
-      if (!isNaN(d.getTime())) {
-        date = d.toISOString().slice(0, 10);
+          let date = "";
+          if (dateMatch) {
+            const d = new Date(dateMatch[1].trim());
+            if (!isNaN(d.getTime())) {
+              date = d.toISOString().slice(0, 10);
+            }
+          }
+
+          await env.DB.prepare(
+            "INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)"
+          ).bind(title, link, date, "official").run();
+
+          oCount++;
+        }
       }
-    }
-
-    await env.DB.prepare(
-      "INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)"
-    ).bind(title, link, date, "official").run();
-
-    oCount++;
-  }
-}
      
       // ===== 3. DBから最新を取得 =====
       const { results } = await env.DB.prepare(
