@@ -10,3 +10,6 @@ database_id = "19e51102-514c-4892-990b-b8026dd34716"
 [observability.logs]
 enabled = true
 invocation_logs = true
+
+[triggers]
+crons = ["*/15 * * * *"]
