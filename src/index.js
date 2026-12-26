@@ -1,3 +1,25 @@
+// ===== データ提供元マスタ（ここに追加していく） =====
+const DATA_SOURCES = [
+  {
+    key: "ponosjp",
+    name: "ポノス公式HP",
+    url: "https://www.ponos.jp/news/",
+    description: "ポノス株式会社の公式サイト・お知らせ一覧。",
+    filterPath: "/ponosjp",
+  },
+  {
+    key: "prtimes",
+    name: "PR TIMES（ポノス株式会社）",
+    url: "https://prtimes.jp/main/html/searchrlp/company_id/36495",
+    description: "プレスリリース配信サービス上の公式リリース一覧。",
+    filterPath: "/prtimes",
+  },
+];
+
+const SOURCE_LABEL_MAP = Object.fromEntries(
+  DATA_SOURCES.map((s) => [s.key, s.name.replace("（ポノス株式会社）", "")])
+);
+
 export default {
   // ===== ページ表示 =====
   async fetch(request, env, ctx) {
@@ -21,6 +43,7 @@ export default {
       let pageTitle = "ポノス・にゃんこニュースまとめ";
       let isMainPage = false;
       let isProfilePage = false;
+      let isSourcesPage = false;
 
       if (path === "/" || path === "") {
         isMainPage = true;
@@ -34,6 +57,9 @@ export default {
       } else if (path === "/prtimes") {
         sourceFilter = "prtimes";
         pageTitle = "PR TIMES ニュース";
+      } else if (path === "/sources") {
+        isSourcesPage = true;
+        pageTitle = "データ提供元一覧";
       } else if (path === "/profile") {
         isProfilePage = true;
         pageTitle = "管理人プロフィール";
@@ -44,13 +70,145 @@ export default {
       // 共通フッター
       const footerHtml = `
         <div class="footer">
-          データ提供：<a href="https://www.ponos.jp/news/" target="_blank">ポノス公式HP</a><br>
-          <a href="https://prtimes.jp/main/html/searchrlp/company_id/36495" target="_blank">PR TIMES（ポノス株式会社）</a>
-          <br><br>
+          <a href="/sources">データ提供元一覧</a> ·
           <a href="/profile">管理人プロフィール</a>
         </div>
       `;
-      
+
+      // 共通ベーススタイル
+      const baseStyle = `
+        body {
+          font-family: sans-serif;
+          max-width: 800px;
+          margin: 40px auto;
+          padding: 0 20px;
+          line-height: 1.6;
+          background: #fafafa;
+          color: #333;
+        }
+        h1 {
+          color: #e67e22;
+          border-bottom: 3px solid #e67e22;
+          padding-bottom: 10px;
+        }
+        .nav {
+          display: flex;
+          gap: 10px;
+          margin-bottom: 20px;
+          flex-wrap: wrap;
+        }
+        .nav a {
+          padding: 6px 14px;
+          background: #eee;
+          border-radius: 20px;
+          text-decoration: none;
+          color: #555;
+          font-size: 0.9em;
+        }
+        .nav a.active {
+          background: #e67e22;
+          color: white;
+        }
+        .footer {
+          margin-top: 40px;
+          font-size: 0.85em;
+          color: #999;
+          text-align: center;
+        }
+        .footer a {
+          color: #777;
+          text-decoration: none;
+        }
+        .footer a:hover {
+          color: #e67e22;
+          text-decoration: underline;
+        }
+      `;
+
+      // データ提供元一覧ページ
+      if (isSourcesPage) {
+        const sourceCardsHtml = DATA_SOURCES.map(
+          (src) => `
+          <div class="source-card">
+            <div class="source-title">${src.name}</div>
+            <p class="source-desc">${src.description}</p>
+            <div class="source-actions">
+              <a href="${src.url}" target="_blank" rel="noopener">提供元サイトを開く ↗</a>
+              ${src.filterPath ? `<a href="${src.filterPath}" class="sub-link">この提供元の記事を見る</a>` : ""}
+            </div>
+          </div>
+        `
+        ).join("");
+
+        const sourcesHtml = `<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${pageTitle}</title>
+  <style>
+    ${baseStyle}
+    .source-card {
+      background: white;
+      padding: 20px 24px;
+      margin-bottom: 14px;
+      border-radius: 8px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+    .source-title {
+      font-size: 1.15em;
+      font-weight: bold;
+      color: #2c3e50;
+      margin-bottom: 6px;
+    }
+    .source-desc {
+      margin: 0 0 12px;
+      color: #666;
+      font-size: 0.92em;
+    }
+    .source-actions {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .source-actions a {
+      display: inline-block;
+      padding: 6px 14px;
+      background: #e67e22;
+      color: white;
+      text-decoration: none;
+      border-radius: 6px;
+      font-size: 0.88em;
+      font-weight: bold;
+    }
+    .source-actions a.sub-link {
+      background: #eee;
+      color: #444;
+      font-weight: normal;
+    }
+  </style>
+</head>
+<body>
+  <h1>${pageTitle}</h1>
+  <p style="margin-bottom: 20px;">
+    <a href="/" style="color: #e67e22; text-decoration: none;">← ニュース一覧に戻る</a>
+  </p>
+  <p>本サイトで収集・掲載しているデータ提供元の一覧です（順次追加予定）。</p>
+
+  ${sourceCardsHtml}
+
+  ${footerHtml}
+</body>
+</html>`;
+
+        return new Response(sourcesHtml, {
+          headers: {
+            "content-type": "text/html;charset=UTF-8",
+            "Cache-Control": "public, max-age=300",
+          },
+        });
+      }
+
       // プロフィールページの場合
       if (isProfilePage) {
         const profileHtml = `<!DOCTYPE html>
@@ -60,38 +218,7 @@ export default {
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>管理人プロフィール</title>
         <style>
-          body {
-            font-family: sans-serif;
-            max-width: 800px;
-            margin: 40px auto;
-            padding: 0 20px;
-            line-height: 1.6;
-            background: #fafafa;
-            color: #333;
-          }
-          h1 {
-            color: #e67e22;
-            border-bottom: 3px solid #e67e22;
-            padding-bottom: 10px;
-          }
-          .nav {
-            display: flex;
-            gap: 10px;
-            margin-bottom: 24px;
-            flex-wrap: wrap;
-          }
-          .nav a {
-            padding: 6px 14px;
-            background: #eee;
-            border-radius: 20px;
-            text-decoration: none;
-            color: #555;
-            font-size: 0.9em;
-          }
-          .nav a.active {
-            background: #e67e22;
-            color: white;
-          }
+          ${baseStyle}
           .profile-card {
             background: white;
             padding: 28px 24px;
@@ -129,25 +256,19 @@ export default {
             background: #e67e22;
             color: white;
           }
-          .footer {
-            margin-top: 40px;
-            font-size: 0.85em;
-            color: #999;
-            text-align: center;
-          }
         </style>
       </head>
       <body>
         <h1>管理人プロフィール</h1>
-      
+
         <p style="margin-bottom: 24px;">
           <a href="/" style="color: #e67e22; text-decoration: none;">← ニュース一覧に戻る</a>
         </p>
-      
+
         <div class="profile-card">
           <div class="profile-name">ガノ</div>
           <p>主にツイッターでにゃんこ活動をしています。</p>
-      
+
           <div class="profile-section">
             <h2>SNS</h2>
             <div class="sns-links">
@@ -156,11 +277,11 @@ export default {
             </div>
           </div>
         </div>
-      
+
         ${footerHtml}
       </body>
       </html>`;
-      
+
         return new Response(profileHtml, {
           headers: {
             "content-type": "text/html;charset=UTF-8",
@@ -168,35 +289,33 @@ export default {
           },
         });
       }
-      
+
       // ----- データ取得 -----
       let query, countQuery, binds = [], countBinds = [];
 
       if (isMainPage) {
-        // トップは常に最新10件
         query = `
-          SELECT title, link, date, source 
-          FROM news 
-          ORDER BY date DESC, id DESC 
+          SELECT title, link, date, source
+          FROM news
+          ORDER BY date DESC, id DESC
           LIMIT 10
         `;
       } else if (sourceFilter) {
         query = `
-          SELECT title, link, date, source 
-          FROM news 
-          WHERE source = ? 
-          ORDER BY date DESC, id DESC 
+          SELECT title, link, date, source
+          FROM news
+          WHERE source = ?
+          ORDER BY date DESC, id DESC
           LIMIT ? OFFSET ?
         `;
         countQuery = `SELECT COUNT(*) as total FROM news WHERE source = ?`;
         binds = [sourceFilter, perPage, offset];
         countBinds = [sourceFilter];
       } else {
-        // /all
         query = `
-          SELECT title, link, date, source 
-          FROM news 
-          ORDER BY date DESC, id DESC 
+          SELECT title, link, date, source
+          FROM news
+          ORDER BY date DESC, id DESC
           LIMIT ? OFFSET ?
         `;
         countQuery = `SELECT COUNT(*) as total FROM news`;
@@ -219,29 +338,28 @@ export default {
       if (!results || results.length === 0) {
         newsHtml = "<p>ニュースを取得できませんでした。</p>";
       } else {
-      results.forEach((item) => {
-        const sourceLabel = item.source === "ponosjp" ? "ポノス公式HP" : "PR TIMES";
-      
-        // 1週間以内かどうか判定
-        let isNew = false;
-        if (item.date) {
-          const itemDate = new Date(item.date);
-          const now = new Date();
-          const diffDays = (now - itemDate) / (1000 * 60 * 60 * 24);
-          isNew = diffDays <= 7 && diffDays >= 0; // 未来の日付は除外
-        }
-      
-        newsHtml += `
-          <div class="news-item">
-            <div class="date">
-              ${item.date || ""} · ${sourceLabel}
-              ${isNew ? `<span class="new-mark">NEW!</span>` : ""}
+        results.forEach((item) => {
+          const sourceLabel = SOURCE_LABEL_MAP[item.source] || item.source || "不明";
+
+          let isNew = false;
+          if (item.date) {
+            const itemDate = new Date(item.date);
+            const now = new Date();
+            const diffDays = (now - itemDate) / (1000 * 60 * 60 * 24);
+            isNew = diffDays <= 7 && diffDays >= 0;
+          }
+
+          newsHtml += `
+            <div class="news-item">
+              <div class="date">
+                ${item.date || ""} · ${sourceLabel}
+                ${isNew ? `<span class="new-mark">NEW!</span>` : ""}
+              </div>
+              <a href="${item.link}" target="_blank" rel="noopener">${item.title}</a>
             </div>
-            <a href="${item.link}" target="_blank" rel="noopener">${item.title}</a>
-          </div>
-        `;
-      });
-    }
+          `;
+        });
+      }
 
       // ----- 「もっと見る」ボタン（トップのみ） -----
       let moreButtonHtml = "";
@@ -259,9 +377,9 @@ export default {
         limitButtonsHtml = `
           <div class="limit-buttons">
             表示件数：
-            <a href="?limit=10" class="${perPage === 10 ? 'active' : ''}">10件</a>
-            <a href="?limit=30" class="${perPage === 30 ? 'active' : ''}">30件</a>
-            <a href="?limit=100" class="${perPage === 100 ? 'active' : ''}">100件</a>
+            <a href="?limit=10" class="${perPage === 10 ? "active" : ""}">10件</a>
+            <a href="?limit=30" class="${perPage === 30 ? "active" : ""}">30件</a>
+            <a href="?limit=100" class="${perPage === 100 ? "active" : ""}">100件</a>
           </div>
         `;
       }
@@ -270,22 +388,15 @@ export default {
       let paginationHtml = "";
       if (!isMainPage && totalPages > 1) {
         const limitParam = `&limit=${perPage}`;
-
-        // 表示するページ番号を計算（現在ページの前後2ページ + 最初と最後）
         const pages = [];
-        const delta = 2; // 現在ページの前後に何個出すか
+        const delta = 2;
 
         for (let i = 1; i <= totalPages; i++) {
-          if (
-            i === 1 ||                          // 最初
-            i === totalPages ||                 // 最後
-            (i >= page - delta && i <= page + delta)  // 現在の前後
-          ) {
+          if (i === 1 || i === totalPages || (i >= page - delta && i <= page + delta)) {
             pages.push(i);
           }
         }
 
-        // 番号の間に「…」を入れる
         let paginationLinks = "";
         let prevPage = 0;
 
@@ -319,10 +430,11 @@ export default {
       // ----- ナビゲーション -----
       const navHtml = `
         <nav class="nav">
-          <a href="/" class="${path === '/' ? 'active' : ''}">最新</a>
-          <a href="/ponosjp" class="${path === '/ponosjp' ? 'active' : ''}">ポノス公式</a>
-          <a href="/prtimes" class="${path === '/prtimes' ? 'active' : ''}">PR TIMES</a>
-          <a href="/all" class="${path === '/all' ? 'active' : ''}">すべて</a>
+          <a href="/" class="${path === "/" ? "active" : ""}">最新</a>
+          <a href="/ponosjp" class="${path === "/ponosjp" ? "active" : ""}">ポノス公式</a>
+          <a href="/prtimes" class="${path === "/prtimes" ? "active" : ""}">PR TIMES</a>
+          <a href="/all" class="${path === "/all" ? "active" : ""}">すべて</a>
+          <a href="/sources" class="${path === "/sources" ? "active" : ""}">提供元</a>
         </nav>
       `;
 
@@ -333,38 +445,7 @@ export default {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${pageTitle}</title>
   <style>
-    body {
-      font-family: sans-serif;
-      max-width: 800px;
-      margin: 40px auto;
-      padding: 0 20px;
-      line-height: 1.6;
-      background: #fafafa;
-      color: #333;
-    }
-    h1 {
-      color: #e67e22;
-      border-bottom: 3px solid #e67e22;
-      padding-bottom: 10px;
-    }
-    .nav {
-      display: flex;
-      gap: 10px;
-      margin-bottom: 20px;
-      flex-wrap: wrap;
-    }
-    .nav a {
-      padding: 6px 14px;
-      background: #eee;
-      border-radius: 20px;
-      text-decoration: none;
-      color: #555;
-      font-size: 0.9em;
-    }
-    .nav a.active {
-      background: #e67e22;
-      color: white;
-    }
+    ${baseStyle}
     .limit-buttons {
       margin-bottom: 20px;
       font-size: 0.9em;
@@ -459,15 +540,6 @@ export default {
     .page-numbers .ellipsis {
       color: #999;
       padding: 0 4px;
-    }
-    .page-info {
-      color: #666;
-    }
-    .footer {
-      margin-top: 40px;
-      font-size: 0.85em;
-      color: #999;
-      text-align: center;
     }
     .new-mark {
       display: inline-block;
