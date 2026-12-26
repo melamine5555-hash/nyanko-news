@@ -140,12 +140,9 @@ export default {
       <body>
         <h1>管理人プロフィール</h1>
       
-        <nav class="nav">
-          <a href="/">最新</a>
-          <a href="/ponosjp">ポノス公式</a>
-          <a href="/prtimes">PR TIMES</a>
-          <a href="/all">すべて</a>
-        </nav>
+        <p style="margin-bottom: 24px;">
+          <a href="/" style="color: #e67e22; text-decoration: none;">← ニュース一覧に戻る</a>
+        </p>
       
         <div class="profile-card">
           <div class="profile-name">（名前をここに書く）</div>
