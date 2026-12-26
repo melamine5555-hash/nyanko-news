@@ -68,10 +68,7 @@ while ((oMatch = officialItemRegex.exec(officialXml)) !== null && oCount < 20) {
     oCount++;
   }
 }
-
-// デバッグ用（確認できたら消す）
-const debugInfo = "official status: " + officialRes.status + " / xml length: " + officialXml.length + " / saved: " + oCount;
-      
+     
       // ===== 3. DBから最新を取得 =====
       const { results } = await env.DB.prepare(
         `SELECT title, link, date, source FROM news ORDER BY date DESC, id DESC LIMIT 20`
@@ -92,10 +89,7 @@ const debugInfo = "official status: " + officialRes.status + " / xml length: " +
           `;
         });
       }
-
-// デバッグ用（確認できたら消す）
-newsHtml = "<p style='color:red'>" + debugInfo + "</p>" + newsHtml;      
-      
+  
       const html = `<!DOCTYPE html>
 <html lang="ja">
 <head>
