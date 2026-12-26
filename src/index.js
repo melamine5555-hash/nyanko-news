@@ -81,7 +81,7 @@ export default {
   ${newsHtml}
 
   <div class="footer">
-    データ提供：<a href="https://www.ponos.jp/news/" target="_blank">ponos.jp/news</a><br>
+    データ提供：<a href="https://www.ponos.jp/news/" target="_blank">ポノス公式HP</a><br>
     <a href="https://prtimes.jp/main/html/searchrlp/company_id/36495" target="_blank">PR TIMES（ポノス株式会社）</a>
   </div>
 </body>
