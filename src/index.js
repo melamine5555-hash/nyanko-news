@@ -1,92 +1,14 @@
 export default {
+  // ===== ページ表示のみ =====
   async fetch(request, env, ctx) {
-    const url = new URL(request.url);
-
-    // ===== 過去分をDBに入れる用（一時的） =====
-    // 例: /bootstrap-official?from=1&to=20
-    // 削除済み
-    
-    // ===== 通常のページ表示 =====
     try {
-      // ===== 1. PR TIMES のRSSを取得してDBに保存 =====
-      const rssUrl = "https://prtimes.jp/companyrdf.php?company_id=36495";
-      const response = await fetch(rssUrl);
-      const xmlText = await response.text();
-
-      const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
-      let match;
-      let count = 0;
-
-      while ((match = itemRegex.exec(xmlText)) !== null) {
-        const itemContent = match[1];
-        const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-        const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
-        const dateMatch = itemContent.match(/<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i);
-
-        if (titleMatch && linkMatch) {
-          const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
-          const link = linkMatch[1].trim();
-          const date = dateMatch ? dateMatch[1].trim().slice(0, 10) : "";
-
-          await env.DB.prepare(
-            `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
-          )
-            .bind(title, link, date, "prtimes")
-            .run();
-
-          count++;
-        }
-      }
-
-      // ===== 2. 公式RSS (ponos.jp/feed) を取得してDBに保存 =====
-      const officialRssUrl = "https://www.ponos.jp/feed/";
-      const officialRes = await fetch(officialRssUrl, {
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-          Accept: "application/rss+xml, application/xml, text/xml, */*",
-        },
-      });
-      const officialXml = await officialRes.text();
-
-      const officialItemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
-      let oMatch;
-      let oCount = 0;
-
-      while ((oMatch = officialItemRegex.exec(officialXml)) !== null) {
-        const itemContent = oMatch[1];
-        const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-        const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
-        const dateMatch = itemContent.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i);
-
-        if (titleMatch && linkMatch) {
-          const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
-          const link = linkMatch[1].trim();
-
-          let date = "";
-          if (dateMatch) {
-            const d = new Date(dateMatch[1].trim());
-            if (!isNaN(d.getTime())) {
-              date = d.toISOString().slice(0, 10);
-            }
-          }
-
-          await env.DB.prepare(
-            "INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)"
-          )
-            .bind(title, link, date, "official")
-            .run();
-
-          oCount++;
-        }
-      }
-
-      // ===== 3. DBから最新を取得 =====
       const { results } = await env.DB.prepare(
-        `SELECT title, link, date, source FROM news ORDER BY date DESC, id DESC LIMIT 20`
+        `SELECT title, link, date, source 
+         FROM news 
+         ORDER BY date DESC, id DESC 
+         LIMIT 20`
       ).all();
 
-      // ===== 4. HTMLを生成 =====
       let newsHtml = "";
       if (!results || results.length === 0) {
         newsHtml = "<p>ニュースを取得できませんでした。</p>";
@@ -175,7 +97,98 @@ export default {
       return new Response("エラーが発生しました: " + err.message, { status: 500 });
     }
   },
+
+  // ===== Cron で収集のみ実行 =====
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(collectNews(env));
+  },
 };
 
-// ===== PR TIMES過去分のスクレイピング =====
-//削除済み
+// ==============================
+// 収集処理（PR TIMES + 公式）
+// ==============================
+async function collectNews(env) {
+  let prCount = 0;
+  let officialCount = 0;
+
+  // ----- 1. PR TIMES -----
+  try {
+    const rssUrl = "https://prtimes.jp/companyrdf.php?company_id=36495";
+    const response = await fetch(rssUrl);
+    const xmlText = await response.text();
+
+    const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
+    let match;
+
+    while ((match = itemRegex.exec(xmlText)) !== null) {
+      const itemContent = match[1];
+      const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+      const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
+      const dateMatch = itemContent.match(/<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i);
+
+      if (titleMatch && linkMatch) {
+        const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
+        const link = linkMatch[1].trim();
+        const date = dateMatch ? dateMatch[1].trim().slice(0, 10) : "";
+
+        await env.DB.prepare(
+          `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
+        )
+          .bind(title, link, date, "prtimes")
+          .run();
+
+        prCount++;
+      }
+    }
+  } catch (e) {
+    console.error("PR TIMES fetch error:", e);
+  }
+
+  // ----- 2. 公式RSS -----
+  try {
+    const officialRssUrl = "https://www.ponos.jp/feed/";
+    const officialRes = await fetch(officialRssUrl, {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        Accept: "application/rss+xml, application/xml, text/xml, */*",
+      },
+    });
+    const officialXml = await officialRes.text();
+
+    const officialItemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
+    let oMatch;
+
+    while ((oMatch = officialItemRegex.exec(officialXml)) !== null) {
+      const itemContent = oMatch[1];
+      const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+      const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
+      const dateMatch = itemContent.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i);
+
+      if (titleMatch && linkMatch) {
+        const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
+        const link = linkMatch[1].trim();
+
+        let date = "";
+        if (dateMatch) {
+          const d = new Date(dateMatch[1].trim());
+          if (!isNaN(d.getTime())) {
+            date = d.toISOString().slice(0, 10);
+          }
+        }
+
+        await env.DB.prepare(
+          `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
+        )
+          .bind(title, link, date, "official")
+          .run();
+
+        officialCount++;
+      }
+    }
+  } catch (e) {
+    console.error("Official RSS fetch error:", e);
+  }
+
+  console.log(`Collected: PR TIMES=${prCount}, Official=${officialCount}`);
+}
