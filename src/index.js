@@ -69,7 +69,6 @@ while ((oMatch = officialItemRegex.exec(officialXml)) !== null && oCount < 20) {
   }
 }
 
-const debugInfo = "official status: " + officialRes.status + " / xml length: " + officialXml.length + " / saved: " + oCount;
 // デバッグ用（確認できたら消す）
 const debugInfo = "official status: " + officialRes.status + " / xml length: " + officialXml.length + " / saved: " + oCount;
       
