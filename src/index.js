@@ -30,7 +30,12 @@ export default {
       }
 
       // ===== 2. 公式RSS (ponos.jp/feed) を取得してDBに保存 =====
-      const officialRssUrl = "https://www.ponos.jp/feed/";
+      const officialRes = await fetch(officialRssUrl, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          "Accept": "application/rss+xml, application/xml, text/xml, */*"
+        }
+      });
       const officialRes = await fetch(officialRssUrl);
       const officialXml = await officialRes.text();
 
