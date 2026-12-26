@@ -1,6 +1,3 @@
-//にゃんこポータル過去分格納完了したら消す
-import { backfillBattlecats } from "./backfill.js";
-
 // ===== ニュース提供元マスタ（ここに追加していく） =====
 const DATA_SOURCES = [
   {
@@ -94,16 +91,6 @@ export default {
     try {
       const url = new URL(request.url);
       const path = url.pathname;
-
-//にゃんこポータル過去分格納完了したら消す
-      if (path === "/admin/backfill/battlecats") {
-        const year = url.searchParams.get("year") || "";
-        const offset = url.searchParams.get("offset") || "0";
-        const limit = url.searchParams.get("limit") || "50";
-
-        const result = await backfillBattlecats(env, { year, offset, limit });
-        return Response.json(result);
-      }
       
       // ページ番号
       const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10));
