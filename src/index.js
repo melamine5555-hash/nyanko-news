@@ -109,6 +109,7 @@ export default {
           </div>
         `;
       });
+    }
 
       // ----- 「もっと見る」ボタン（トップのみ） -----
       let moreButtonHtml = "";
