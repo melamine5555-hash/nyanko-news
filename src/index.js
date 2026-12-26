@@ -4,14 +4,14 @@ export default {
 
     // ===== 過去分をDBに入れる用（一時的） =====
     // 例: /bootstrap-official?from=1&to=20
-    if (url.pathname === "/bootstrap-official") {
-      const from = Number(url.searchParams.get("from") || "1");
-      const to = Number(url.searchParams.get("to") || "20");
-      const n = await scrapeOfficialPages(env, from, to);
-      return new Response(`official pages ${from}-${to} done (processed ${n})`, {
-        headers: { "content-type": "text/plain;charset=UTF-8" },
-      });
-    }
+//    if (url.pathname === "/bootstrap-official") {
+//      const from = Number(url.searchParams.get("from") || "1");
+//      const to = Number(url.searchParams.get("to") || "20");
+//      const n = await scrapeOfficialPages(env, from, to);
+//      return new Response(`official pages ${from}-${to} done (processed ${n})`, {
+//        headers: { "content-type": "text/plain;charset=UTF-8" },
+//      });
+//    }
 
     // ===== 通常のページ表示 =====
     try {
