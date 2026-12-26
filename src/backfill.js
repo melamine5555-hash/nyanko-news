@@ -40,13 +40,20 @@ async function fetchBattlecatsBatch({ year, offset = 0, limit = 50 }) {
   const html = await res.text();
   const items = [];
 
-  // <a href="..." class="modCard01">...</a> 単位で抽出
-  const cardRegex = /<a\b[^>]*class=["'][^"']*modCard01\b[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+// 順番に依存せず <a ...>...</a> を拾ってから class と href を確認
+  const anchorRegex = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
   let match;
 
-  while ((match = cardRegex.exec(html)) !== null) {
-    const link = toAbsoluteUrl(match[1]);
+  while ((match = anchorRegex.exec(html)) !== null) {
+    const attrs = match[1];
     const inner = match[2];
+
+    if (!/\bclass=["'][^"']*\bmodCard01\b[^"']*["']/i.test(attrs)) continue;
+
+    const hrefMatch = attrs.match(/\bhref=["']([^"']+)["']/i);
+    if (!hrefMatch) continue;
+
+    const link = toAbsoluteUrl(hrefMatch[1]);
 
     const txtMatch = inner.match(/<span[^>]*class=["'][^"']*modCard01__txt[^"']*["'][^>]*>([\s\S]*?)<\/span>/i);
     const title = decodeEntities((txtMatch ? txtMatch[1] : inner).replace(/<[^>]+>/g, ""))
