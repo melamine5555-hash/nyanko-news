@@ -10,7 +10,7 @@ export default {
       let match;
       let count = 0;
 
-      while ((match = itemRegex.exec(xmlText)) !== null && count < 20) {
+      while ((match = itemRegex.exec(xmlText)) !== null) {
         const itemContent = match[1];
         const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
         const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
@@ -43,7 +43,7 @@ const officialItemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
 let oMatch;
 let oCount = 0;
 
-while ((oMatch = officialItemRegex.exec(officialXml)) !== null && oCount < 20) {
+while ((oMatch = officialItemRegex.exec(officialXml)) !== null) {
   const itemContent = oMatch[1];
   const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
   const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
