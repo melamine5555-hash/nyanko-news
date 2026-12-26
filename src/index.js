@@ -76,13 +76,13 @@ export default {
 </head>
 <body>
   <h1>ポノス・にゃんこニュースまとめ</h1>
-  <p>PR TIMES と 公式サイトのニュースを自動でまとめています。</p>
+  <p>本サイトは非公式ファンサイトです。<br>ポノス公式や各種ニュースサイトを自動でまとめています。</p>
 
   ${newsHtml}
 
   <div class="footer">
-    データ提供：<a href="https://prtimes.jp/main/html/searchrlp/company_id/36495" target="_blank">PR TIMES（ポノス株式会社）</a><br>
-    公式ニュース：<a href="https://www.ponos.jp/news/" target="_blank">ponos.jp/news</a>
+    データ提供：<a href="https://www.ponos.jp/news/" target="_blank">ponos.jp/news</a><br>
+    <a href="https://prtimes.jp/main/html/searchrlp/company_id/36495" target="_blank">PR TIMES（ポノス株式会社）</a>
   </div>
 </body>
 </html>`;
