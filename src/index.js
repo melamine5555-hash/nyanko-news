@@ -4,41 +4,7 @@ export default {
 
     // ===== 過去分をDBに入れる用（一時的） =====
     // 例: /bootstrap-official?from=1&to=20
-if (url.pathname === "/bootstrap-prtimes") {
-  const from = Number(url.searchParams.get("from") || "1");
-  const to = Number(url.searchParams.get("to") || "100");
-  const n = await scrapePrtimesById(env, from, to);
-  return new Response(`prtimes ids ${from}-${to} done (processed ${n})`, {
-    headers: { "content-type": "text/plain;charset=UTF-8" },
-  });
-}
-
-        if (url.pathname === "/bootstrap-prtimes-auto") {
-      const from = Number(url.searchParams.get("from") || "1");
-      const batch = 25;
-      const maxId = Number(url.searchParams.get("max") || "820");
-      const to = Math.min(from + batch - 1, maxId);
-
-      const n = await scrapePrtimesById(env, from, to);
-      const next = to + 1;
-      const done = next > maxId;
-
-      const html = `<!DOCTYPE html>
-<html lang="ja">
-<head><meta charset="UTF-8"><title>PR TIMES bootstrap</title></head>
-<body>
-  <pre>range ${from}-${to}: processed ${n}</pre>
-  <p>${done ? "完了" : `次: ${next}〜${Math.min(next + batch - 1, maxId)}（2秒後に自動）`}</p>
-  <script>
-    ${done ? "" : `setTimeout(function(){ location.href = "/bootstrap-prtimes-auto?from=${next}&max=${maxId}"; }, 2000);`}
-  </script>
-</body>
-</html>`;
-
-      return new Response(html, {
-        headers: { "content-type": "text/html;charset=UTF-8" },
-      });
-    }
+    // 削除済み
     
     // ===== 通常のページ表示 =====
     try {
@@ -212,71 +178,4 @@ if (url.pathname === "/bootstrap-prtimes") {
 };
 
 // ===== PR TIMES過去分のスクレイピング =====
-async function scrapePrtimesById(env, startId = 1, endId = 820) {
-  const headers = {
-    "User-Agent":
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-    Accept: "text/html,application/xhtml+xml",
-  };
-
-  let ok = 0;
-  let skip = 0;
-
-  for (let id = startId; id <= endId; id++) {
-    const padded = String(id).padStart(9, "0");
-    const link = `https://prtimes.jp/main/html/rd/p/${padded}.000036495.html`;
-
-    try {
-      const res = await fetch(link, { headers });
-      if (!res.ok) {
-        skip++;
-        continue;
-      }
-
-      const html = await res.text();
-
-      // タイトル
-      let title = "";
-      const titleMatch =
-        html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i) ||
-        html.match(/<meta\s+property="og:title"\s+content="([^"]+)"/i);
-      if (titleMatch) {
-        title = titleMatch[1]
-          .replace(/<[^>]+>/g, "")
-          .replace(/\s*\|\s*ポノス株式会社のプレスリリース\s*$/, "")
-          .replace(/&amp;/g, "&")
-          .replace(/\s+/g, " ")
-          .trim();
-      }
-
-      // 日付: 2026年12月25日 11時00分
-      let date = "";
-      const dateMatch = html.match(/(\d{4})年(\d{1,2})月(\d{1,2})日/);
-      if (dateMatch) {
-        date = `${dateMatch[1]}-${String(dateMatch[2]).padStart(2, "0")}-${String(dateMatch[3]).padStart(2, "0")}`;
-      }
-
-      if (!title) {
-        skip++;
-        continue;
-      }
-
-      await env.DB.prepare(
-        `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
-      )
-        .bind(title, link, date, "prtimes")
-        .run();
-
-      ok++;
-    } catch (e) {
-      console.log(`prtimes id ${id}: ${e.message}`);
-      skip++;
-    }
-
-    // 負荷軽減
-    await new Promise((r) => setTimeout(r, 150));
-  }
-
-  console.log(`prtimes done: ok=${ok}, skip=${skip}, range=${startId}-${endId}`);
-  return ok;
-}
+//削除済み
