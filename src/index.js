@@ -4,14 +4,14 @@ const DATA_SOURCES = [
     key: "ponosjp",
     name: "ポノス公式HP",
     url: "https://www.ponos.jp/news/",
-    description: "ポノス株式会社（にゃんこ大戦争の運営）の公式サイト",
+    description: "ポノス株式会社（にゃんこ大戦争の運営）公式サイトのニュース一覧を取得しています。",
     filterPath: "/ponosjp",
   },
   {
     key: "prtimes",
     name: "PR TIMES（ポノス株式会社）",
     url: "https://prtimes.jp/main/html/searchrlp/company_id/36495",
-    description: "プレスリリース配信サービス「PR TIMES」に配信されたポノス株式会社の公式リリース",
+    description: "プレスリリース配信サービス「PR TIMES」に配信されたポノス株式会社の公式リリースを取得しています。",
     filterPath: "/prtimes",
   },
 ];
