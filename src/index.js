@@ -30,45 +30,46 @@ export default {
       }
 
       // ===== 2. 公式RSS (ponos.jp/feed) を取得してDBに保存 =====
-      const officialRes = await fetch(officialRssUrl, {
-        headers: {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-          "Accept": "application/rss+xml, application/xml, text/xml, */*"
-        }
-      });
-      const officialRes = await fetch(officialRssUrl);
-      const officialXml = await officialRes.text();
+const officialRssUrl = "https://www.ponos.jp/feed/";
+const officialRes = await fetch(officialRssUrl, {
+  headers: {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Accept": "application/rss+xml, application/xml, text/xml, */*"
+  }
+});
+const officialXml = await officialRes.text();
 
-      const officialItemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
-      let oMatch;
-      let oCount = 0;
+const officialItemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
+let oMatch;
+let oCount = 0;
 
-      while ((oMatch = officialItemRegex.exec(officialXml)) !== null && oCount < 20) {
-        const itemContent = oMatch[1];
-        const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-        const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
-        const dateMatch = itemContent.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i);
+while ((oMatch = officialItemRegex.exec(officialXml)) !== null && oCount < 20) {
+  const itemContent = oMatch[1];
+  const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
+  const dateMatch = itemContent.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i);
 
-        if (titleMatch && linkMatch) {
-          const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
-          const link = linkMatch[1].trim();
+  if (titleMatch && linkMatch) {
+    const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
+    const link = linkMatch[1].trim();
 
-          let date = "";
-          if (dateMatch) {
-            const d = new Date(dateMatch[1].trim());
-            if (!isNaN(d.getTime())) {
-              date = d.toISOString().slice(0, 10);
-            }
-    }
-      
-          await env.DB.prepare(
-            "INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)"
-          ).bind(title, link, date, "official").run();
-
-          oCount++;
-        }
+    let date = "";
+    if (dateMatch) {
+      const d = new Date(dateMatch[1].trim());
+      if (!isNaN(d.getTime())) {
+        date = d.toISOString().slice(0, 10);
       }
+    }
 
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)"
+    ).bind(title, link, date, "official").run();
+
+    oCount++;
+  }
+}
+
+const debugInfo = "official status: " + officialRes.status + " / xml length: " + officialXml.length + " / saved: " + oCount;
 // デバッグ用（確認できたら消す）
 const debugInfo = "official status: " + officialRes.status + " / xml length: " + officialXml.length + " / saved: " + oCount;
       
