@@ -1,14 +1,88 @@
 export default {
-  // ===== ページ表示のみ =====
+  // ===== ページ表示 =====
   async fetch(request, env, ctx) {
     try {
-      const { results } = await env.DB.prepare(
-        `SELECT title, link, date, source 
-         FROM news 
-         ORDER BY date DESC, id DESC 
-         LIMIT 20`
-      ).all();
+      const url = new URL(request.url);
+      const path = url.pathname;
 
+      // ページ番号
+      const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10));
+
+      // 表示件数（10 / 30 / 100 のみ許可、デフォルト10）
+      const allowedLimits = [10, 30, 100];
+      let perPage = parseInt(url.searchParams.get("limit") || "10", 10);
+      if (!allowedLimits.includes(perPage)) {
+        perPage = 10;
+      }
+      const offset = (page - 1) * perPage;
+
+      // ----- ルーティング -----
+      let sourceFilter = null; // null = 全ソース
+      let pageTitle = "ポノス・にゃんこニュースまとめ";
+      let isMainPage = false;
+
+      if (path === "/" || path === "") {
+        isMainPage = true;
+        sourceFilter = null;
+      } else if (path === "/all") {
+        sourceFilter = null;
+        pageTitle = "すべてのニュース";
+      } else if (path === "/ponosjp") {          // ← 変更
+        sourceFilter = "ponosjp";
+        pageTitle = "ポノス公式ニュース";
+      } else if (path === "/prtimes") {
+        sourceFilter = "prtimes";
+        pageTitle = "PR TIMES ニュース";
+      } else {
+        return new Response("ページが見つかりません", { status: 404 });
+      }
+
+      // ----- データ取得 -----
+      let query, countQuery, binds = [], countBinds = [];
+
+      if (isMainPage) {
+        // トップは常に最新10件
+        query = `
+          SELECT title, link, date, source 
+          FROM news 
+          ORDER BY date DESC, id DESC 
+          LIMIT 10
+        `;
+      } else if (sourceFilter) {
+        query = `
+          SELECT title, link, date, source 
+          FROM news 
+          WHERE source = ? 
+          ORDER BY date DESC, id DESC 
+          LIMIT ? OFFSET ?
+        `;
+        countQuery = `SELECT COUNT(*) as total FROM news WHERE source = ?`;
+        binds = [sourceFilter, perPage, offset];
+        countBinds = [sourceFilter];
+      } else {
+        // /all
+        query = `
+          SELECT title, link, date, source 
+          FROM news 
+          ORDER BY date DESC, id DESC 
+          LIMIT ? OFFSET ?
+        `;
+        countQuery = `SELECT COUNT(*) as total FROM news`;
+        binds = [perPage, offset];
+      }
+
+      const { results } = await env.DB.prepare(query).bind(...binds).all();
+
+      // 総件数（ページネーション用）
+      let total = 0;
+      let totalPages = 1;
+      if (!isMainPage) {
+        const countResult = await env.DB.prepare(countQuery).bind(...countBinds).first();
+        total = countResult?.total || 0;
+        totalPages = Math.ceil(total / perPage) || 1;
+      }
+
+      // ----- ニュースHTML -----
       let newsHtml = "";
       if (!results || results.length === 0) {
         newsHtml = "<p>ニュースを取得できませんでした。</p>";
@@ -24,12 +98,61 @@ export default {
         });
       }
 
+      // ----- 「もっと見る」ボタン（トップのみ） -----
+      let moreButtonHtml = "";
+      if (isMainPage) {
+        moreButtonHtml = `
+          <div class="more-button">
+            <a href="/all">もっと見る</a>
+          </div>
+        `;
+      }
+
+      // ----- 表示件数切り替えボタン（トップ以外） -----
+      let limitButtonsHtml = "";
+      if (!isMainPage) {
+        limitButtonsHtml = `
+          <div class="limit-buttons">
+            表示件数：
+            <a href="?limit=10" class="${perPage === 10 ? 'active' : ''}">10件</a>
+            <a href="?limit=30" class="${perPage === 30 ? 'active' : ''}">30件</a>
+            <a href="?limit=100" class="${perPage === 100 ? 'active' : ''}">100件</a>
+          </div>
+        `;
+      }
+
+      // ----- ページネーション -----
+      let paginationHtml = "";
+      if (!isMainPage && totalPages > 1) {
+        // limitを引き継ぐ
+        const limitParam = `&limit=${perPage}`;
+        paginationHtml = `<div class="pagination">`;
+        if (page > 1) {
+          paginationHtml += `<a href="?page=${page - 1}${limitParam}">← 前へ</a>`;
+        }
+        paginationHtml += `<span class="page-info">${page} / ${totalPages}</span>`;
+        if (page < totalPages) {
+          paginationHtml += `<a href="?page=${page + 1}${limitParam}">次へ →</a>`;
+        }
+        paginationHtml += `</div>`;
+      }
+
+      // ----- ナビゲーション -----
+      const navHtml = `
+        <nav class="nav">
+          <a href="/" class="${path === '/' ? 'active' : ''}">最新</a>
+          <a href="/ponosjp" class="${path === '/ponosjp' ? 'active' : ''}">ポノス公式</a>
+          <a href="/prtimes" class="${path === '/prtimes' ? 'active' : ''}">PR TIMES</a>
+          <a href="/all" class="${path === '/all' ? 'active' : ''}">すべて</a>
+        </nav>
+      `;
+
       const html = `<!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ポノス・にゃんこニュースまとめ</title>
+  <title>${pageTitle}</title>
   <style>
     body {
       font-family: sans-serif;
@@ -44,6 +167,42 @@ export default {
       color: #e67e22;
       border-bottom: 3px solid #e67e22;
       padding-bottom: 10px;
+    }
+    .nav {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    .nav a {
+      padding: 6px 14px;
+      background: #eee;
+      border-radius: 20px;
+      text-decoration: none;
+      color: #555;
+      font-size: 0.9em;
+    }
+    .nav a.active {
+      background: #e67e22;
+      color: white;
+    }
+    .limit-buttons {
+      margin-bottom: 20px;
+      font-size: 0.9em;
+      color: #666;
+    }
+    .limit-buttons a {
+      display: inline-block;
+      padding: 4px 12px;
+      margin-left: 6px;
+      background: #eee;
+      border-radius: 12px;
+      text-decoration: none;
+      color: #555;
+    }
+    .limit-buttons a.active {
+      background: #e67e22;
+      color: white;
     }
     .news-item {
       background: white;
@@ -66,6 +225,37 @@ export default {
       font-size: 0.85em;
       margin-bottom: 4px;
     }
+    .more-button {
+      text-align: center;
+      margin: 30px 0;
+    }
+    .more-button a {
+      display: inline-block;
+      padding: 12px 32px;
+      background: #e67e22;
+      color: white;
+      text-decoration: none;
+      border-radius: 8px;
+      font-weight: bold;
+    }
+    .more-button a:hover {
+      background: #d35400;
+    }
+    .pagination {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 20px;
+      margin: 30px 0;
+    }
+    .pagination a {
+      color: #e67e22;
+      text-decoration: none;
+      font-weight: bold;
+    }
+    .page-info {
+      color: #666;
+    }
     .footer {
       margin-top: 40px;
       font-size: 0.85em;
@@ -75,10 +265,17 @@ export default {
   </style>
 </head>
 <body>
-  <h1>ポノス・にゃんこニュースまとめ</h1>
+  <h1>${pageTitle}</h1>
   <p>本サイトは非公式ファンサイトです。<br>ポノス公式や各種ニュースサイトを自動でまとめています。</p>
 
+  ${navHtml}
+
+  ${limitButtonsHtml}
+
   ${newsHtml}
+
+  ${moreButtonHtml}
+  ${paginationHtml}
 
   <div class="footer">
     データ提供：<a href="https://www.ponos.jp/news/" target="_blank">ポノス公式HP</a><br>
