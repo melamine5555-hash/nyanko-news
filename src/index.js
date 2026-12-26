@@ -146,12 +146,7 @@ export default {
       
         <div class="profile-card">
           <div class="profile-name">ガノ</div>
-          <p>（一言自己紹介をここに書く）</p>
-      
-          <div class="profile-section">
-            <h2>このサイトについて</h2>
-            <p>（サイトを作った理由などをここに書く）</p>
-          </div>
+          <p>主にツイッターでにゃんこ活動をしています。</p>
       
           <div class="profile-section">
             <h2>SNS</h2>
