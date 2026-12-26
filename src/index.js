@@ -1,8 +1,7 @@
 export default {
-  //過去分をDBに入れる用
 async fetch(request, env, ctx) {
   const url = new URL(request.url);
-
+  //過去分をDBに入れる用
   // 例: /bootstrap-official?from=1&to=20
   if (url.pathname === "/bootstrap-official") {
     const from = Number(url.searchParams.get("from") || "1");
@@ -11,9 +10,7 @@ async fetch(request, env, ctx) {
     return new Response(`official pages ${from}-${to} done (processed ${n})`, {
       headers: { "content-type": "text/plain;charset=UTF-8" },
     });
-  }
-  
-  async fetch(request, env, ctx) {
+
     try {
       // ===== 1. PR TIMES のRSSを取得してDBに保存 =====
       const rssUrl = "https://prtimes.jp/companyrdf.php?company_id=36495";
