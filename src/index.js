@@ -1,4 +1,5 @@
-//過去分をDBに入れる用
+export default {
+  //過去分をDBに入れる用
 async fetch(request, env, ctx) {
   const url = new URL(request.url);
 
@@ -11,9 +12,7 @@ async fetch(request, env, ctx) {
       headers: { "content-type": "text/plain;charset=UTF-8" },
     });
   }
-
-//本番用コード
-export default {
+  
   async fetch(request, env, ctx) {
     try {
       // ===== 1. PR TIMES のRSSを取得してDBに保存 =====
