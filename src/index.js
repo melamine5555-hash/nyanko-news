@@ -279,13 +279,41 @@ export default {
       display: flex;
       justify-content: center;
       align-items: center;
-      gap: 20px;
+      gap: 12px;
       margin: 30px 0;
+      flex-wrap: wrap;
     }
     .pagination a {
       color: #e67e22;
       text-decoration: none;
       font-weight: bold;
+      padding: 4px 8px;
+    }
+    .pagination a:hover {
+      text-decoration: underline;
+    }
+    .pagination .disabled {
+      color: #ccc;
+      padding: 4px 8px;
+    }
+    .page-numbers {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .page-numbers a,
+    .page-numbers .current {
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+    .page-numbers .current {
+      background: #e67e22;
+      color: white;
+      font-weight: bold;
+    }
+    .page-numbers .ellipsis {
+      color: #999;
+      padding: 0 4px;
     }
     .page-info {
       color: #666;
