@@ -57,16 +57,12 @@ export default {
         sourceFilter = null;
       } else if (path === "/all") {
         sourceFilter = null;
-        pageTitle = "すべてのニュース";
       } else if (path === "/ponosjp") {
         sourceFilter = "ponosjp";
-        pageTitle = "ポノス公式ニュース";
       } else if (path === "/battlecatsclub") {
         sourceFilter = "battlecatsclub";
-        pageTitle = "にゃんこポータル ニュース";
       } else if (path === "/prtimes") {
         sourceFilter = "prtimes";
-        pageTitle = "PR TIMES ニュース";
       } else if (path === "/sources") {
         isSourcesPage = true;
         pageTitle = "ニュース提供元一覧";
