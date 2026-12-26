@@ -566,7 +566,7 @@ export default {
 </head>
 <body>
   <h1>${pageTitle}</h1>
-  <p>本サイトは非公式ファンサイトです。<br>ポノス公式や各種ニュースサイトを自動でまとめています。</p>
+  <p>にゃんこ大戦争の非公式ファンサイトです。<br>ポノス公式や各種ニュースサイトを自動でまとめています。</p>
 
   ${navHtml}
 
@@ -638,7 +638,7 @@ async function collectNews(env) {
     console.error("PR TIMES fetch error:", e);
   }
 
-  // ----- 2. 公式RSS -----
+  // ----- 2. ポノス公式 RSS -----
   try {
     const ponosjpRssUrl = "https://www.ponos.jp/feed/";
     const ponosjpRes = await fetch(ponosjpRssUrl, {
@@ -684,5 +684,53 @@ async function collectNews(env) {
     console.error("ponosjp RSS fetch error:", e);
   }
 
-  console.log(`Collected: PR TIMES=${prCount}, ponosjp=${ponosjpCount}`);
+// ----- 3. にゃんこポータル RSS -----
+  try {
+    const battlecatsUrl = "https://battlecats.club/news/feed/";
+    const res = await fetch(battlecatsUrl, {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        Accept: "application/rss+xml, application/xml, text/xml, */*",
+      },
+    });
+    const xmlText = await res.text();
+
+    const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
+    let match;
+    let battlecatsCount = 0;
+
+    while ((match = itemRegex.exec(xmlText)) !== null) {
+      const itemContent = match[1];
+      const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+      const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
+      const dateMatch =
+        itemContent.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i) ||
+        itemContent.match(/<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i);
+
+      if (titleMatch && linkMatch) {
+        const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
+        const link = linkMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
+
+        let date = "";
+        if (dateMatch) {
+          const rawDate = dateMatch[1].trim();
+          const d = new Date(rawDate);
+          date = !isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : rawDate.slice(0, 10);
+        }
+
+        await env.DB.prepare(
+          `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
+        )
+          .bind(title, link, date, "battlecatsclub")
+          .run();
+
+        battlecatsCount++;
+      }
+    }
+  } catch (e) {
+    console.error("battlecatsclub RSS fetch error:", e);
+  }
+  
+  console.log(`Collected: PR TIMES=${prCount}, ponosjp=${ponosjpCount}, battlecatsclub=${battlecatsCount}`);
 }
