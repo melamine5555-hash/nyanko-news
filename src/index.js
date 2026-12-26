@@ -124,17 +124,51 @@ export default {
       // ----- ページネーション -----
       let paginationHtml = "";
       if (!isMainPage && totalPages > 1) {
-        // limitを引き継ぐ
         const limitParam = `&limit=${perPage}`;
-        paginationHtml = `<div class="pagination">`;
-        if (page > 1) {
-          paginationHtml += `<a href="?page=${page - 1}${limitParam}">← 前へ</a>`;
+
+        // 表示するページ番号を計算（現在ページの前後2ページ + 最初と最後）
+        const pages = [];
+        const delta = 2; // 現在ページの前後に何個出すか
+
+        for (let i = 1; i <= totalPages; i++) {
+          if (
+            i === 1 ||                          // 最初
+            i === totalPages ||                 // 最後
+            (i >= page - delta && i <= page + delta)  // 現在の前後
+          ) {
+            pages.push(i);
+          }
         }
-        paginationHtml += `<span class="page-info">${page} / ${totalPages}</span>`;
-        if (page < totalPages) {
-          paginationHtml += `<a href="?page=${page + 1}${limitParam}">次へ →</a>`;
-        }
-        paginationHtml += `</div>`;
+
+        // 番号の間に「…」を入れる
+        let paginationLinks = "";
+        let prevPage = 0;
+
+        pages.forEach((p) => {
+          if (prevPage && p - prevPage > 1) {
+            paginationLinks += `<span class="ellipsis">…</span>`;
+          }
+          if (p === page) {
+            paginationLinks += `<span class="current">${p}</span>`;
+          } else {
+            paginationLinks += `<a href="?page=${p}${limitParam}">${p}</a>`;
+          }
+          prevPage = p;
+        });
+
+        paginationHtml = `
+          <div class="pagination">
+            ${page > 1 ? `<a href="?page=1${limitParam}">最初へ</a>` : `<span class="disabled">最初へ</span>`}
+            ${page > 1 ? `<a href="?page=${page - 1}${limitParam}">← 前へ</a>` : `<span class="disabled">← 前へ</span>`}
+
+            <div class="page-numbers">
+              ${paginationLinks}
+            </div>
+
+            ${page < totalPages ? `<a href="?page=${page + 1}${limitParam}">次へ →</a>` : `<span class="disabled">次へ →</span>`}
+            ${page < totalPages ? `<a href="?page=${totalPages}${limitParam}">最後へ</a>` : `<span class="disabled">最後へ</span>`}
+          </div>
+        `;
       }
 
       // ----- ナビゲーション -----
