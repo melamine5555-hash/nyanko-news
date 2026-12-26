@@ -1,16 +1,19 @@
 export default {
-async fetch(request, env, ctx) {
-  const url = new URL(request.url);
-  //過去分をDBに入れる用
-  // 例: /bootstrap-official?from=1&to=20
-  if (url.pathname === "/bootstrap-official") {
-    const from = Number(url.searchParams.get("from") || "1");
-    const to = Number(url.searchParams.get("to") || "20");
-    const n = await scrapeOfficialPages(env, from, to);
-    return new Response(`official pages ${from}-${to} done (processed ${n})`, {
-      headers: { "content-type": "text/plain;charset=UTF-8" },
-    });
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
 
+    // ===== 過去分をDBに入れる用（一時的） =====
+    // 例: /bootstrap-official?from=1&to=20
+    if (url.pathname === "/bootstrap-official") {
+      const from = Number(url.searchParams.get("from") || "1");
+      const to = Number(url.searchParams.get("to") || "20");
+      const n = await scrapeOfficialPages(env, from, to);
+      return new Response(`official pages ${from}-${to} done (processed ${n})`, {
+        headers: { "content-type": "text/plain;charset=UTF-8" },
+      });
+    }
+
+    // ===== 通常のページ表示 =====
     try {
       // ===== 1. PR TIMES のRSSを取得してDBに保存 =====
       const rssUrl = "https://prtimes.jp/companyrdf.php?company_id=36495";
@@ -34,7 +37,9 @@ async fetch(request, env, ctx) {
 
           await env.DB.prepare(
             `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
-          ).bind(title, link, date, "prtimes").run();
+          )
+            .bind(title, link, date, "prtimes")
+            .run();
 
           count++;
         }
@@ -44,9 +49,10 @@ async fetch(request, env, ctx) {
       const officialRssUrl = "https://www.ponos.jp/feed/";
       const officialRes = await fetch(officialRssUrl, {
         headers: {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-          "Accept": "application/rss+xml, application/xml, text/xml, */*"
-        }
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          Accept: "application/rss+xml, application/xml, text/xml, */*",
+        },
       });
       const officialXml = await officialRes.text();
 
@@ -74,12 +80,14 @@ async fetch(request, env, ctx) {
 
           await env.DB.prepare(
             "INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)"
-          ).bind(title, link, date, "official").run();
+          )
+            .bind(title, link, date, "official")
+            .run();
 
           oCount++;
         }
       }
-     
+
       // ===== 3. DBから最新を取得 =====
       const { results } = await env.DB.prepare(
         `SELECT title, link, date, source FROM news ORDER BY date DESC, id DESC LIMIT 20`
@@ -90,17 +98,17 @@ async fetch(request, env, ctx) {
       if (!results || results.length === 0) {
         newsHtml = "<p>ニュースを取得できませんでした。</p>";
       } else {
-        results.forEach(item => {
+        results.forEach((item) => {
           const sourceLabel = item.source === "official" ? "公式" : "PR TIMES";
           newsHtml += `
             <div class="news-item">
               <div class="date">${item.date || ""} · ${sourceLabel}</div>
-              <a href="${item.link}" target="_blank" rel="noopener"> ${item.title}</a>
+              <a href="${item.link}" target="_blank" rel="noopener">${item.title}</a>
             </div>
           `;
         });
       }
-  
+
       const html = `<!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -154,7 +162,7 @@ async fetch(request, env, ctx) {
 <body>
   <h1>ポノス・にゃんこニュースまとめ</h1>
   <p>PR TIMES と 公式サイトのニュースを自動でまとめています。</p>
-  
+
   ${newsHtml}
 
   <div class="footer">
@@ -167,7 +175,7 @@ async fetch(request, env, ctx) {
       return new Response(html, {
         headers: {
           "content-type": "text/html;charset=UTF-8",
-          "Cache-Control": "public, max-age=300"
+          "Cache-Control": "public, max-age=300",
         },
       });
     } catch (err) {
@@ -175,3 +183,72 @@ async fetch(request, env, ctx) {
     }
   },
 };
+
+// ===== 公式サイト過去分のスクレイピング =====
+async function scrapeOfficialPages(env, startPage = 1, endPage = 48) {
+  const headers = {
+    "User-Agent":
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  };
+
+  let inserted = 0;
+
+  for (let page = startPage; page <= endPage; page++) {
+    const pageUrl =
+      page === 1
+        ? "https://www.ponos.jp/news/"
+        : `https://www.ponos.jp/news/page/${page}/`;
+
+    const res = await fetch(pageUrl, { headers });
+    if (!res.ok) {
+      console.log(`page ${page}: HTTP ${res.status}`);
+      break;
+    }
+
+    const html = await res.text();
+
+    const itemRegex =
+      /(\d{4})\.(\d{2})\.(\d{2})[\s\S]{0,400}?href="((?:https:\/\/www\.ponos\.jp)?\/news\/\d{4}\/\d{2}\/[^"#?]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+
+    let match;
+    let pageCount = 0;
+
+    while ((match = itemRegex.exec(html)) !== null) {
+      const date = `${match[1]}-${match[2]}-${match[3]}`;
+      let link = match[4];
+      if (link.startsWith("/")) {
+        link = "https://www.ponos.jp" + link;
+      }
+
+      const title = match[5]
+        .replace(/<[^>]+>/g, "")
+        .replace(/&amp;/g, "&")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      if (!title || !link) continue;
+
+      await env.DB.prepare(
+        `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
+      )
+        .bind(title, link, date, "official")
+        .run();
+
+      pageCount++;
+      inserted++;
+    }
+
+    console.log(`official page ${page}: ${pageCount} items`);
+    if (pageCount === 0) break;
+
+    await new Promise((r) => setTimeout(r, 200));
+  }
+
+  console.log(`official scrape done: ~${inserted} rows processed`);
+  return inserted;
+}
