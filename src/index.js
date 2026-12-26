@@ -14,7 +14,7 @@ export default {
         newsHtml = "<p>ニュースを取得できませんでした。</p>";
       } else {
         results.forEach((item) => {
-          const sourceLabel = item.source === "official" ? "公式" : "PR TIMES";
+          const sourceLabel = item.source === "ponosjp" ? "ポノス公式HP" : "PR TIMES";
           newsHtml += `
             <div class="news-item">
               <div class="date">${item.date || ""} · ${sourceLabel}</div>
@@ -109,7 +109,7 @@ export default {
 // ==============================
 async function collectNews(env) {
   let prCount = 0;
-  let officialCount = 0;
+  let ponosjpCount = 0;
 
   // ----- 1. PR TIMES -----
   try {
@@ -146,21 +146,21 @@ async function collectNews(env) {
 
   // ----- 2. 公式RSS -----
   try {
-    const officialRssUrl = "https://www.ponos.jp/feed/";
-    const officialRes = await fetch(officialRssUrl, {
+    const ponosjpRssUrl = "https://www.ponos.jp/feed/";
+    const ponosjpRes = await fetch(ponosjpRssUrl, {
       headers: {
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
         Accept: "application/rss+xml, application/xml, text/xml, */*",
       },
     });
-    const officialXml = await officialRes.text();
+    const ponosjpXml = await ponosjpRes.text();
 
-    const officialItemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
-    let oMatch;
+    const ponosjpItemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
+    let pMatch;
 
-    while ((oMatch = officialItemRegex.exec(officialXml)) !== null) {
-      const itemContent = oMatch[1];
+    while ((pMatch = ponosjpItemRegex.exec(ponosjpXml)) !== null) {
+      const itemContent = pMatch[1];
       const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
       const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
       const dateMatch = itemContent.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i);
@@ -180,15 +180,15 @@ async function collectNews(env) {
         await env.DB.prepare(
           `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
         )
-          .bind(title, link, date, "official")
+          .bind(title, link, date, "ponosjp")
           .run();
 
-        officialCount++;
+        ponosjpCount++;
       }
     }
   } catch (e) {
-    console.error("Official RSS fetch error:", e);
+    console.error("ponosjp RSS fetch error:", e);
   }
 
-  console.log(`Collected: PR TIMES=${prCount}, Official=${officialCount}`);
+  console.log(`Collected: PR TIMES=${prCount}, ponosjp=${ponosjpCount}`);
 }
