@@ -1,3 +1,5 @@
+//"https://battlecats.club/news/"の過去分を取るためのコード
+
 const BASE_URL = "https://battlecats.club";
 const NEWS_URL = `${BASE_URL}/news/`;
 
