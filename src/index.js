@@ -87,16 +87,28 @@ export default {
       if (!results || results.length === 0) {
         newsHtml = "<p>ニュースを取得できませんでした。</p>";
       } else {
-        results.forEach((item) => {
-          const sourceLabel = item.source === "ponosjp" ? "ポノス公式HP" : "PR TIMES";
-          newsHtml += `
-            <div class="news-item">
-              <div class="date">${item.date || ""} · ${sourceLabel}</div>
-              <a href="${item.link}" target="_blank" rel="noopener">${item.title}</a>
+      results.forEach((item) => {
+        const sourceLabel = item.source === "ponosjp" ? "ポノス公式HP" : "PR TIMES";
+      
+        // 1週間以内かどうか判定
+        let isNew = false;
+        if (item.date) {
+          const itemDate = new Date(item.date);
+          const now = new Date();
+          const diffDays = (now - itemDate) / (1000 * 60 * 60 * 24);
+          isNew = diffDays <= 7 && diffDays >= 0; // 未来の日付は除外
+        }
+      
+        newsHtml += `
+          <div class="news-item">
+            <div class="date">
+              ${item.date || ""} · ${sourceLabel}
+              ${isNew ? `<span class="new-mark">NEW!</span>` : ""}
             </div>
-          `;
-        });
-      }
+            <a href="${item.link}" target="_blank" rel="noopener">${item.title}</a>
+          </div>
+        `;
+      });
 
       // ----- 「もっと見る」ボタン（トップのみ） -----
       let moreButtonHtml = "";
@@ -323,6 +335,17 @@ export default {
       font-size: 0.85em;
       color: #999;
       text-align: center;
+    }
+    .new-mark {
+      display: inline-block;
+      background: #e74c3c;
+      color: white;
+      font-size: 0.75em;
+      font-weight: bold;
+      padding: 2px 6px;
+      border-radius: 4px;
+      margin-left: 8px;
+      vertical-align: middle;
     }
   </style>
 </head>
