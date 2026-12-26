@@ -1,8 +1,17 @@
 const BASE_URL = "https://battlecats.club";
 const NEWS_URL = `${BASE_URL}/news/`;
 
+function decodeEntities(str = "") {
+  return str
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#039;/g, "'")
+    .replace(/&nbsp;/g, " ");
+}
+
 function normalizeDate(raw = "") {
-  // 例: "2026.12.25" -> "2026-12-25"
   const m = raw.match(/(\d{4})[./-](\d{1,2})[./-](\d{1,2})/);
   if (!m) return "";
   return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
@@ -16,9 +25,6 @@ function toAbsoluteUrl(href = "") {
   }
 }
 
-/**
- * 実際のページ取得・抽出ロジック（DevToolsのNetwork/HTMLに合わせて調整）
- */
 async function fetchBattlecatsBatch({ year, offset = 0, limit = 50 }) {
   const res = await fetch(NEWS_URL, {
     headers: {
@@ -34,26 +40,35 @@ async function fetchBattlecatsBatch({ year, offset = 0, limit = 50 }) {
   const html = await res.text();
   const items = [];
 
-  // 仮の抽出例：実DOMに合わせてセレクタ/正規表現を置き換える
-  const linkRegex = /<a[^>]+href=["']([^"']*\/news\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  // <a href="..." class="modCard01">...</a> 単位で抽出
+  const cardRegex = /<a\b[^>]*class=["'][^"']*modCard01\b[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   let match;
-  while ((match = linkRegex.exec(html)) !== null) {
-    const link = toAbsoluteUrl(match[1]);
-    const title = match[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-    if (!link || !title) continue;
 
-    items.push({
-      title,
-      link,
-      date: normalizeDate(html.slice(Math.max(0, match.index - 120), match.index)),
-    });
+  while ((match = cardRegex.exec(html)) !== null) {
+    const link = toAbsoluteUrl(match[1]);
+    const inner = match[2];
+
+    const txtMatch = inner.match(/<span[^>]*class=["'][^"']*modCard01__txt[^"']*["'][^>]*>([\s\S]*?)<\/span>/i);
+    const title = decodeEntities((txtMatch ? txtMatch[1] : inner).replace(/<[^>]+>/g, ""))
+      .replace(/\s+/g, " ")
+      .trim();
+
+    const dateAttrMatch = inner.match(/<time[^>]*datetime=["']([^"']+)["'][^>]*>/i);
+    const dateTextMatch = inner.match(/<time[^>]*>([\s\S]*?)<\/time>/i);
+    const date = normalizeDate(dateAttrMatch?.[1] || dateTextMatch?.[1] || "");
+
+    if (!link || !title) continue;
+    items.push({ title, link, date });
   }
 
   const filtered = year
     ? items.filter((item) => item.date.startsWith(`${year}-`))
     : items;
 
-  return filtered.slice(offset, offset + limit);
+  return {
+    totalExtracted: items.length,
+    items: filtered.slice(offset, offset + limit),
+  };
 }
 
 export async function backfillBattlecats(env, options = {}) {
@@ -61,7 +76,7 @@ export async function backfillBattlecats(env, options = {}) {
   const offset = Math.max(0, Number.parseInt(options.offset ?? "0", 10) || 0);
   const limit = Math.min(200, Math.max(1, Number.parseInt(options.limit ?? "50", 10) || 50));
 
-  const items = await fetchBattlecatsBatch({ year, offset, limit });
+  const { totalExtracted, items } = await fetchBattlecatsBatch({ year, offset, limit });
 
   let inserted = 0;
   let skipped = 0;
@@ -85,6 +100,7 @@ export async function backfillBattlecats(env, options = {}) {
     year: year || "all",
     offset,
     limit,
+    totalExtracted,
     fetched: items.length,
     inserted,
     skipped,
