@@ -889,7 +889,6 @@ try {
         .run();
       gamebizjpCount++;
     }
-    }
   }
 } catch (e) {
   console.error("gamebizjp fetch error:", e);
