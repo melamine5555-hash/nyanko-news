@@ -1,99 +1,125 @@
-// gamebizの過去分を取るためのコード
-export async function backfillGamebizListPage(env, { targetUrl, page = 1, maxChecks = 50 }) {
-  const base = targetUrl.split("#")[0];
-  const sep = base.includes("?") ? "&" : "?";
-  const pageUrl = `${base}${sep}page=${page}`;
+const GAME_FEEDS = {
+  G019360: "https://www.4gamer.net/script/search/index.php?mode=article&G019360&page=",
+  G020293: "https://www.4gamer.net/script/search/index.php?mode=article&G020293&page=",
+};
 
-  const listRes = await fetch(pageUrl, {
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; nyanko-news-bot/1.0)" },
-  });
-  if (!listRes.ok) {
-    return {
-      source: "gamebizjp",
-      pageUrl,
-      page,
-      status: listRes.status,
-      candidates: 0,
-      checked: 0,
-      inserted: 0,
-      skipped: 0,
-    };
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function decodeHtml(buf, headerText = "") {
+  const asciiHead = new TextDecoder("ascii", { fatal: false }).decode(buf.slice(0, 1024));
+  const isShiftJis =
+    /shift_jis|x-sjis|windows-31j/i.test(headerText) ||
+    /charset\s*=\s*["']?(shift_jis|x-sjis|windows-31j)/i.test(asciiHead);
+  return new TextDecoder(isShiftJis ? "shift_jis" : "utf-8", { fatal: false }).decode(buf);
+}
+
+function stripTags(html) {
+  return html
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeUrl(href, baseUrl) {
+  try {
+    return new URL(href, baseUrl).toString();
+  } catch {
+    return "";
   }
+}
 
-  const listHtml = await listRes.text();
+function isValid4GamerArticle(title, link) {
+  if (!title || !link || title === "4Gamer.net") return false;
+  const normalized = link.replace(/\/+$/, "");
+  if (normalized === "https://www.4gamer.net" || normalized === "http://www.4gamer.net") {
+    return false;
+  }
+  return /^https?:\/\/(www\.)?4gamer\.net\/(games|news|articles)\//i.test(link);
+}
 
-  // 一覧エリア（<div class="articles ...">）を優先的に切り出し
-  const articlesMatch = listHtml.match(
-    /<div[^>]*class=["'][^"']*articles\b[^"']*["'][^>]*>([\s\S]*?)<\/section>/i
-  );
-  const scopeHtml = articlesMatch ? articlesMatch[1] : listHtml;
-
-  // 各記事カード（<div class="article article--horizontal">）を抽出
-  const cardRegex =
-    /<div[^>]*class=["'][^"']*article--horizontal[^"']*["'][^>]*>([\s\S]*?)<\/a>\s*<\/div>/gi;
-
+function extractItems(html, pageUrl) {
   const items = [];
-  let m;
-  while ((m = cardRegex.exec(scopeHtml)) !== null && items.length < maxChecks) {
-    const card = m[1];
+  const seenLinks = new Set();
+  const anchorRegex = /<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let match;
 
-    const hrefMatch = card.match(/href=["']((?:https?:\/\/gamebiz\.jp)?\/news\/\d+)["']/i);
-    if (!hrefMatch) continue;
-    const link = hrefMatch[1].startsWith("http")
-      ? hrefMatch[1]
-      : `https://gamebiz.jp${hrefMatch[1]}`;
+  while ((match = anchorRegex.exec(html)) !== null) {
+    const link = normalizeUrl(match[1], pageUrl);
+    const title = stripTags(match[2]);
+    if (!isValid4GamerArticle(title, link) || seenLinks.has(link)) continue;
 
-    const titleMatch = card.match(/<h3[^>]*class=["'][^"']*article__title[^"']*["'][^>]*>([\s\S]*?)<\/h3>/i);
-    const title = titleMatch
-      ? titleMatch[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
-      : "";
-    if (!title) continue;
-
-    // 2026.12.16 12:15 → 2026-12-16
-    const pubMatch = card.match(
-      /class=["'][^"']*article__published-at[^"']*["'][^>]*>([\s\S]*?)<\/div>/i
-    );
-    const pubText = pubMatch ? pubMatch[1] : card;
-    const dateMatch = pubText.match(/(20\d{2})[.\-/](\d{1,2})[.\-/](\d{1,2})/);
+    const context = stripTags(html.slice(Math.max(0, match.index - 200), match.index + 400));
+    const dateMatch = context.match(/\b(20\d{2})[\/\-](\d{1,2})[\/\-](\d{1,2})\b/);
     const date = dateMatch
       ? `${dateMatch[1]}-${dateMatch[2].padStart(2, "0")}-${dateMatch[3].padStart(2, "0")}`
       : "";
 
-    items.push({ link, title, date });
+    seenLinks.add(link);
+    items.push({ title, link, date });
   }
 
-  let checked = 0;
-  let inserted = 0;
-  let skipped = 0;
+  return items;
+}
 
-  for (const item of items) {
-    checked++;
+export async function backfill4Gamer(env, options = {}) {
+  const games = options.game ? [options.game] : Object.keys(GAME_FEEDS);
+  const fromPage = Math.max(1, Number(options.from) || 1);
+  const toPage = Math.max(fromPage, Math.min(Number(options.to) || fromPage, fromPage + 9)); // 1回最大10ページ
 
-    const exists = await env.DB.prepare(`SELECT 1 FROM news WHERE link = ?`)
-      .bind(item.link)
-      .first();
-    if (exists) {
-      skipped++;
-      continue;
+  const summary = [];
+
+  for (const game of games) {
+    const baseUrl = GAME_FEEDS[game];
+    if (!baseUrl) continue;
+
+    let fetchedPages = 0;
+    let parsedItems = 0;
+    let emptyPages = 0;
+    let lastPage = fromPage - 1;
+
+    for (let page = fromPage; page <= toPage; page++) {
+      const pageUrl = `${baseUrl}${page}`;
+      const res = await fetch(pageUrl, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; nyanko-news-backfill/1.0)",
+          Accept: "text/html,application/xhtml+xml,*/*;q=0.8",
+        },
+      });
+      if (!res.ok) break;
+
+      fetchedPages++;
+      lastPage = page;
+
+      const buf = await res.arrayBuffer();
+      const html = decodeHtml(buf, res.headers.get("content-type") || "");
+      const items = extractItems(html, pageUrl);
+
+      if (items.length === 0) {
+        emptyPages++;
+        if (emptyPages >= 2) break; // 2ページ連続で0件なら終端とみなして停止
+        continue;
+      }
+
+      emptyPages = 0;
+      parsedItems += items.length;
+
+      const statements = items.map((item) =>
+        env.DB.prepare(
+          `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
+        ).bind(item.title, item.link, item.date, "4Gamernet")
+      );
+      await env.DB.batch(statements);
+
+      await sleep(300);
     }
 
-    await env.DB.prepare(
-      `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
-    )
-      .bind(item.title, item.link, item.date, "gamebizjp")
-      .run();
-
-    inserted++;
+    summary.push({ game, fromPage, lastPage, fetchedPages, parsedItems });
   }
 
-  return {
-    source: "gamebizjp",
-    pageUrl,
-    page,
-    status: listRes.status,
-    candidates: items.length,
-    checked,
-    inserted,
-    skipped,
-  };
+  return { ok: true, summary };
 }
