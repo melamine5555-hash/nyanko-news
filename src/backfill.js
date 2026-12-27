@@ -24,12 +24,88 @@ function stripHtmlToText(html = "") {
     .trim();
 }
 
+function normalizeDate(raw = "") {
+  if (!raw) return "";
+  const str = String(raw).trim();
+
+  // ISO / スラッシュ / ドット形式（例: 2026-05-12T09:00:00+09:00, 2026/5/12, 2026.05.12）
+  const isoMatch = str.match(/\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b/);
+  if (isoMatch) {
+    const y = isoMatch[1];
+    const m = isoMatch[2].padStart(2, "0");
+    const d = isoMatch[3].padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  // 日本語表記（例: 2026年5月12日）
+  const jpMatch = str.match(/(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/);
+  if (jpMatch) {
+    const y = jpMatch[1];
+    const m = jpMatch[2].padStart(2, "0");
+    const d = jpMatch[3].padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  return "";
+}
+
+function extractPublishedDate(html = "", fallbackDate = "") {
+  // 1. JSON-LD の datePublished
+  const jsonLdMatch = html.match(/"datePublished"\s*:\s*"([^"]+)"/i);
+  if (jsonLdMatch) {
+    const normalized = normalizeDate(jsonLdMatch[1]);
+    if (normalized) return normalized;
+  }
+
+  // 2. meta タグ（property / name / itemprop の順序を問わない）
+  const metaRegex = /<meta\b([^>]*)>/gi;
+  let metaMatch;
+  while ((metaMatch = metaRegex.exec(html)) !== null) {
+    const attrs = metaMatch[1];
+    const keyMatch = attrs.match(/\b(?:property|name|itemprop)=["']([^"']+)["']/i);
+    if (!keyMatch) continue;
+
+    const key = keyMatch[1].toLowerCase();
+    if (
+      key === "article:published_time" ||
+      key === "pubdate" ||
+      key === "datepublished" ||
+      key === "dc.date"
+    ) {
+      const contentMatch = attrs.match(/\bcontent=["']([^"']+)["']/i);
+      if (contentMatch) {
+        const normalized = normalizeDate(contentMatch[1]);
+        if (normalized) return normalized;
+      }
+    }
+  }
+
+  // 3. <time datetime="..."> または <time>...</time>
+  const timeAttrMatch = html.match(/<time\b[^>]*\bdatetime=["']([^"']+)["'][^>]*>/i);
+  if (timeAttrMatch) {
+    const normalized = normalizeDate(timeAttrMatch[1]);
+    if (normalized) return normalized;
+  }
+
+  const timeTextMatch = html.match(/<time\b[^>]*>([\s\S]*?)<\/time>/i);
+  if (timeTextMatch) {
+    const normalized = normalizeDate(stripHtmlToText(timeTextMatch[1]));
+    if (normalized) return normalized;
+  }
+
+  // 4. 記事本文付近の一般日付表記
+  const plain = stripHtmlToText(html);
+  const fallbackMatch = normalizeDate(plain);
+  if (fallbackMatch) return fallbackMatch;
+
+  return fallbackDate;
+}
+
 function extractArchiveArticles(html, year, month) {
   const results = [];
   const seen = new Set();
-  const dateStr = `${year}-${String(month).padStart(2, "0")}-01`;
+  const fallbackDate = `${year}-${String(month).padStart(2, "0")}-01`;
 
-  // アーカイブページ内の記事リンク（/news/数字）を抽出
   const anchorRegex = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
   let match;
   while ((match = anchorRegex.exec(html)) !== null) {
@@ -44,7 +120,7 @@ function extractArchiveArticles(html, year, month) {
     if (!title) continue;
 
     seen.add(link);
-    results.push({ title, link, date: dateStr });
+    results.push({ title, link, date: fallbackDate });
   }
 
   return results;
@@ -83,22 +159,25 @@ export async function backfillGamebizMonth(env, { year, month, maxChecks = 60 })
 
     checked += 1;
     let matched = hasKeyword(item.title);
+    let publishedDate = item.date;
 
+    // タイトルに無くても本文判定が必要、または正確な公開日を取りたい場合は記事HTMLを取得
+    const articleRes = await fetch(item.link, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; nyanko-news-backfill/1.0)" },
+    });
+    if (!articleRes.ok) continue;
+
+    const articleHtml = await articleRes.text();
     if (!matched) {
-      const articleRes = await fetch(item.link, {
-        headers: { "User-Agent": "Mozilla/5.0 (compatible; nyanko-news-backfill/1.0)" },
-      });
-      if (!articleRes.ok) continue;
-
-      const articleHtml = await articleRes.text();
       matched = hasKeyword(stripHtmlToText(articleHtml));
     }
+    publishedDate = extractPublishedDate(articleHtml, item.date);
 
     if (matched) {
       const dbRes = await env.DB.prepare(
         `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
       )
-        .bind(item.title, item.link, item.date, "gamebizjp")
+        .bind(item.title, item.link, publishedDate, "gamebizjp")
         .run();
       if (dbRes.meta?.changes) inserted += 1;
     }
