@@ -105,12 +105,13 @@ export default {
       const path = url.pathname;
 
 // gamebiz過去分取得終わったら消すここから
+// async fetch(request, env, ctx) の中（const path = url.pathname; の直後）
 if (path === "/admin/backfill/gamebizjp") {
-  const year = Number(url.searchParams.get("year") || "2026");
-  const month = Number(url.searchParams.get("month") || "12");
-  const maxChecks = Number(url.searchParams.get("maxChecks") || "60");
+  const targetUrl = url.searchParams.get("url") || "https://gamebiz.jp/news/tag/2097";
+  const page = Number(url.searchParams.get("page") || "1");
+  const maxChecks = Number(url.searchParams.get("maxChecks") || "30");
 
-  const result = await backfillGamebizMonth(env, { year, month, maxChecks });
+  const result = await backfillGamebizListPage(env, { targetUrl, page, maxChecks });
   return Response.json(result);
 }
 // gamebiz過去分取得終わったら消すここまで      
