@@ -21,6 +21,13 @@ const DATA_SOURCES = [
     description: "プレスリリース配信サービス「PR TIMES」に配信されたポノス株式会社の公式リリースを取得しています。",
     filterPath: "/prtimes",
   },
+  {
+  key: "gamebizjp",
+  name: "gamebiz",
+  url: "https://gamebiz.jp/",
+  description: "ゲーム業界メディア「gamebiz」の記事から、にゃんこ大戦争・ポノス（PONOS）関連の記事を取得しています。",
+  filterPath: "/gamebizjp",
+},
 ];
 
 const SOURCE_LABEL_MAP = Object.fromEntries(
@@ -32,6 +39,7 @@ const SOURCE_PRIORITY = [
   "battlecatsclub", // にゃんこポータル
   "ponosjp",        // ポノス公式HP
   "prtimes",        // PR TIMES
+  "gamebizjp",      // gamebiz
 ];
 
 function getSourcePriority(source) {
@@ -121,6 +129,8 @@ export default {
         sourceFilter = "battlecatsclub";
       } else if (path === "/prtimes") {
         sourceFilter = "prtimes";
+      } else if (path === "/gamebizjp") {
+        sourceFilter = "gamebizjp";
       } else if (path === "/sources") {
         isSourcesPage = true;
         pageTitle = "ニュース提供元一覧";
@@ -505,6 +515,7 @@ export default {
           <a href="/ponosjp" class="${path === "/ponosjp" ? "active" : ""}">ポノス公式</a>
           <a href="/battlecatsclub" class="${path === "/battlecatsclub" ? "active" : ""}">にゃんこポータル</a>
           <a href="/prtimes" class="${path === "/prtimes" ? "active" : ""}">PR TIMES</a>
+          <a href="/gamebizjp" class="${path === "/gamebizjp" ? "active" : ""}">gamebiz</a>
           <a href="/all" class="${path === "/all" ? "active" : ""}">すべて</a>
         </nav>
       `;
@@ -792,6 +803,83 @@ async function collectNews(env) {
   } catch (e) {
     console.error("battlecatsclub RSS fetch error:", e);
   }
+
+  // ----- 4. gamebizjp（本文キーワード判定） -----
+let gamebizjpCount = 0;
+try {
+  const keywords = ["にゃんこ大戦争", "ポノス", "PONOS"];
+  const gamebizFeedUrl = "https://gamebiz.jp/feed.rss";
+
+  const feedRes = await fetch(gamebizFeedUrl, {
+    headers: {
+      "User-Agent": "Mozilla/5.0 (compatible; nyanko-news-bot/1.0)",
+      Accept: "application/rss+xml, application/xml, text/xml, */*",
+    },
+  });
+
+  if (feedRes.ok) {
+    const xmlText = await feedRes.text();
+    const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
+    const candidates = [];
+    let match;
+
+    while ((match = itemRegex.exec(xmlText)) !== null && candidates.length < 15) {
+      const itemContent = match[1];
+      const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+      const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
+      const dateMatch =
+        itemContent.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i) ||
+        itemContent.match(/<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i);
+
+      if (!titleMatch || !linkMatch) continue;
+
+      const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
+      const link = linkMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
+      let date = "";
+      if (dateMatch) {
+        const d = new Date(dateMatch[1].trim());
+        date = !isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : dateMatch[1].trim().slice(0, 10);
+      }
+
+      candidates.push({ title, link, date });
+    }
+
+    for (const item of candidates) {
+      const exists = await env.DB.prepare(`SELECT 1 FROM news WHERE link = ?`)
+        .bind(item.link)
+        .first();
+      if (exists) continue;
+
+      let matched = keywords.some((kw) => item.title.includes(kw));
+
+      if (!matched) {
+        const articleRes = await fetch(item.link, {
+          headers: { "User-Agent": "Mozilla/5.0 (compatible; nyanko-news-bot/1.0)" },
+        });
+        if (!articleRes.ok) continue;
+
+        const html = await articleRes.text();
+        const plainText = html
+          .replace(/<script[\s\S]*?<\/script>/gi, " ")
+          .replace(/<style[\s\S]*?<\/style>/gi, " ")
+          .replace(/<[^>]+>/g, " ");
+
+        matched = keywords.some((kw) => plainText.includes(kw));
+      }
+
+      if (matched) {
+        await env.DB.prepare(
+          `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
+        )
+          .bind(item.title, item.link, item.date, "gamebizjp")
+          .run();
+        gamebizjpCount++;
+      }
+    }
+  }
+} catch (e) {
+  console.error("gamebizjp fetch error:", e);
+}
 
   console.log(`Collected: PR TIMES=${prCount}, ponosjp=${ponosjpCount}, battlecatsclub=${battlecatsCount}`);
 }
