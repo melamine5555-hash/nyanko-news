@@ -1,14 +1,5 @@
 // gamebiz過去分取得終わったら消すここから
 import { backfillGamebizMonth } from "./backfill-gamebiz.js";
-
-if (path === "/admin/backfill/gamebizjp") {
-  const year = Number(url.searchParams.get("year") || "2026");
-  const month = Number(url.searchParams.get("month") || "12");
-  const maxChecks = Number(url.searchParams.get("maxChecks") || "60");
-
-  const result = await backfillGamebizMonth(env, { year, month, maxChecks });
-  return Response.json(result);
-}
 // gamebiz過去分取得終わったら消すここまで
 
 // ===== ニュース提供元マスタ（ここに追加していく） =====
@@ -112,6 +103,17 @@ export default {
     try {
       const url = new URL(request.url);
       const path = url.pathname;
+
+// gamebiz過去分取得終わったら消すここから
+if (path === "/admin/backfill/gamebizjp") {
+  const year = Number(url.searchParams.get("year") || "2026");
+  const month = Number(url.searchParams.get("month") || "12");
+  const maxChecks = Number(url.searchParams.get("maxChecks") || "60");
+
+  const result = await backfillGamebizMonth(env, { year, month, maxChecks });
+  return Response.json(result);
+}
+// gamebiz過去分取得終わったら消すここまで      
       
       // ページ番号
       const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10));
