@@ -160,7 +160,15 @@ export default {
         perPage = 10;
       }
       const offset = (page - 1) * perPage;
-
+      
+      // ファビコン要求の404ログを防ぐ（空レスポンスで即返す）
+      if (path === "/favicon.ico") {
+        return new Response(null, {
+          status: 204,
+          headers: { "Cache-Control": "public, max-age=86400" },
+        });
+      }
+      
       // 全体RSSフィード配信（/feed.xml のみ・重複除去後に直近15件）
       if (path === "/feed.xml") {
         // 重複除去後に15件そろうよう、少し多めに取得しておく
