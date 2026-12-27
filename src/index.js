@@ -241,7 +241,7 @@ export default {
         <div class="footer">
           <a href="/sources">ニュース提供元一覧</a> ·
           <a href="/profile">管理人プロフィール</a>
-          <br><a href="/feed.xml">RSSフィード（全体）</a>
+          <br><a href="/feed.xml">RSSフィード</a>
         </div>
       `;
 
