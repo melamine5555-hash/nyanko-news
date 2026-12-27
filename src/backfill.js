@@ -1,4 +1,4 @@
-//gamebizの過去分を取るためのコード
+//gamebizの過去分を取るためのコードあ
 
 const BASE_URL = "https://gamebiz.jp";
 const KEYWORDS = ["にゃんこ大戦争", "ポノス", "PONOS"];
