@@ -1,5 +1,5 @@
 // 過去分格納終わったら無効化するここから
-import { backfill4Gamer } from "./backfill.js";
+//import { backfill4Gamer } from "./backfill.js";
 // 過去分格納終わったら無効化するここまで
 
 // ===== ニュース提供元マスタ（ここに追加していく） =====
