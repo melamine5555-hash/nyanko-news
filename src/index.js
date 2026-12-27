@@ -103,11 +103,11 @@ function escapeXml(str = "") {
     .replace(/'/g, "&apos;");
 }
 
-// D1のニュース行リストからRSS 2.0のXML文字列を組み立てる
+// D1のニュース行リストから全体RSS（RSS 2.0）のXMLを組み立てる
 function buildRssXml(items, options) {
   const { title, link, description, feedUrl } = options;
 
-  // 各記事を <item> 要素に変換（最大件数は呼び出し側でLIMIT制御）
+  // 各記事を <item> 要素へ変換
   const itemsXml = (items || [])
     .map((item) => {
       // YYYY-MM-DD を RSS標準の RFC 2822 形式（GMT）に変換
@@ -115,10 +115,7 @@ function buildRssXml(items, options) {
         ? new Date(`${item.date}T00:00:00Z`).toUTCString()
         : "";
       // 表示用の提供元名（未定義環境でも落ちないようにフォールバック）
-      const sourceLabel =
-        typeof SOURCE_LABEL_MAP !== "undefined"
-          ? SOURCE_LABEL_MAP[item.source] || item.source || ""
-          : item.source || "";
+      const sourceLabel = SOURCE_LABEL_MAP[item.source] || item.source || "";
 
       return `
     <item>
@@ -163,39 +160,20 @@ export default {
       }
       const offset = (page - 1) * perPage;
 
-      // RSSフィード配信（全体: /feed.xml / 提供元別: /feed.xml?source=gamebizjp）
-      if (url.pathname === "/feed.xml") {
-        const sourceParam = url.searchParams.get("source")?.trim() || "";
-        const hasSource = sourceParam.length > 0;
-      
-        // 新着順に直近15件を取得（ソース指定時はその提供元だけに絞る）
-        const query = hasSource
-          ? env.DB.prepare(
-              `SELECT title, link, date, source FROM news WHERE source = ? ORDER BY date DESC, id DESC LIMIT 15`
-            ).bind(sourceParam)
-          : env.DB.prepare(
-              `SELECT title, link, date, source FROM news ORDER BY date DESC, id DESC LIMIT 15`
-            );
-      
-        const { results } = await query.all();
-      
-        // チャンネルタイトル用の日本語ラベルを解決
-        const sourceLabel = hasSource
-          ? (typeof SOURCE_LABEL_MAP !== "undefined" && SOURCE_LABEL_MAP[sourceParam]) || sourceParam
-          : "";
-      
+      // 全体RSSフィード配信（/feed.xml のみ・直近15件）
+      if (path === "/feed.xml") {
+        const { results } = await env.DB.prepare(
+          `SELECT title, link, date, source FROM news ORDER BY date DESC, id DESC LIMIT 15`
+        ).all();
+
         const origin = `${url.protocol}//${url.host}`;
         const xml = buildRssXml(results, {
-          title: hasSource
-            ? `ポノス・にゃんこニュースまとめ（${sourceLabel}）`
-            : "ポノス・にゃんこニュースまとめ",
-          link: hasSource ? `${origin}/${encodeURIComponent(sourceParam)}` : `${origin}/`,
-          description: hasSource
-            ? `${sourceLabel} のにゃんこ大戦争関連ニュースフィード`
-            : "にゃんこ大戦争関連ニュースのまとめフィード",
-          feedUrl: `${origin}${url.pathname}${url.search}`,
+          title: "ポノス・にゃんこニュースまとめ",
+          link: `${origin}/`,
+          description: "にゃんこ大戦争関連ニュースのまとめフィード",
+          feedUrl: `${origin}/feed.xml`,
         });
-      
+
         return new Response(xml, {
           headers: {
             // RSSリーダーがフィードとして認識するMIMEタイプ
@@ -358,7 +336,7 @@ export default {
     }
   </style>
   
-  // RSS自動検出用（全体フィード） 
+  <!-- RSS自動検出用 -->
   <link rel="alternate" type="application/rss+xml" title="ポノス・にゃんこニュースまとめ" href="/feed.xml" />
 
 </head>
@@ -432,7 +410,7 @@ export default {
           }
         </style>
         
-        // RSS自動検出用（全体フィード） 
+        <!-- RSS自動検出用 --> 
         <link rel="alternate" type="application/rss+xml" title="ポノス・にゃんこニュースまとめ" href="/feed.xml" />
         
       </head>
@@ -740,7 +718,7 @@ export default {
     }
   </style>
 
-   // RSS自動検出用（全体フィード） 
+   <!-- RSS自動検出用 --> 
    <link rel="alternate" type="application/rss+xml" title="ポノス・にゃんこニュースまとめ" href="/feed.xml" />
   
 </head>
@@ -986,5 +964,5 @@ try {
 } catch (e) {
   console.error("gamebizjp fetch error:", e);
 }
-  console.log(`Collected: PR TIMES=${prCount}, ponosjp=${ponosjpCount}, battlecatsclub=${battlecatsCount}`);
+  console.log(`Collected: PR TIMES=${prCount}, ponosjp=${ponosjpCount}, battlecatsclub=${battlecatsCount}, gamebizjp=${gamebizjpCount}`);
 }
