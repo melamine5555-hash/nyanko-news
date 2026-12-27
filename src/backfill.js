@@ -1,17 +1,12 @@
 // gamebizの過去分を取るためのコード
-
-// タグ・企業一覧ページの 1 ページ分を取得して D1 に格納する
-export async function backfillGamebizListPage(env, { targetUrl, page = 1, maxChecks = 30 }) {
+export async function backfillGamebizListPage(env, { targetUrl, page = 1, maxChecks = 50 }) {
   const base = targetUrl.split("#")[0];
   const sep = base.includes("?") ? "&" : "?";
   const pageUrl = `${base}${sep}page=${page}`;
 
   const listRes = await fetch(pageUrl, {
-    headers: {
-      "User-Agent": "Mozilla/5.0 (compatible; nyanko-news-bot/1.0)",
-    },
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; nyanko-news-bot/1.0)" },
   });
-
   if (!listRes.ok) {
     return {
       source: "gamebizjp",
@@ -27,57 +22,65 @@ export async function backfillGamebizListPage(env, { targetUrl, page = 1, maxChe
 
   const listHtml = await listRes.text();
 
-  // /news/123456 形式のリンクを重複排除で抽出
-  const linkRegex = /href=["']((?:https?:\/\/gamebiz\.jp)?\/news\/\d+)["']/gi;
-  const linksSet = new Set();
+  // 一覧エリア（<div class="articles ...">）を優先的に切り出し
+  const articlesMatch = listHtml.match(
+    /<div[^>]*class=["'][^"']*articles\b[^"']*["'][^>]*>([\s\S]*?)<\/section>/i
+  );
+  const scopeHtml = articlesMatch ? articlesMatch[1] : listHtml;
+
+  // 各記事カード（<div class="article article--horizontal">）を抽出
+  const cardRegex =
+    /<div[^>]*class=["'][^"']*article--horizontal[^"']*["'][^>]*>([\s\S]*?)<\/a>\s*<\/div>/gi;
+
+  const items = [];
   let m;
-  while ((m = linkRegex.exec(listHtml)) !== null) {
-    const raw = m[1];
-    linksSet.add(raw.startsWith("http") ? raw : `https://gamebiz.jp${raw}`);
+  while ((m = cardRegex.exec(scopeHtml)) !== null && items.length < maxChecks) {
+    const card = m[1];
+
+    const hrefMatch = card.match(/href=["']((?:https?:\/\/gamebiz\.jp)?\/news\/\d+)["']/i);
+    if (!hrefMatch) continue;
+    const link = hrefMatch[1].startsWith("http")
+      ? hrefMatch[1]
+      : `https://gamebiz.jp${hrefMatch[1]}`;
+
+    const titleMatch = card.match(/<h3[^>]*class=["'][^"']*article__title[^"']*["'][^>]*>([\s\S]*?)<\/h3>/i);
+    const title = titleMatch
+      ? titleMatch[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
+      : "";
+    if (!title) continue;
+
+    // 2026.12.16 12:15 → 2026-12-16
+    const pubMatch = card.match(
+      /class=["'][^"']*article__published-at[^"']*["'][^>]*>([\s\S]*?)<\/div>/i
+    );
+    const pubText = pubMatch ? pubMatch[1] : card;
+    const dateMatch = pubText.match(/(20\d{2})[.\-/](\d{1,2})[.\-/](\d{1,2})/);
+    const date = dateMatch
+      ? `${dateMatch[1]}-${dateMatch[2].padStart(2, "0")}-${dateMatch[3].padStart(2, "0")}`
+      : "";
+
+    items.push({ link, title, date });
   }
 
-  const links = [...linksSet].slice(0, maxChecks);
   let checked = 0;
   let inserted = 0;
   let skipped = 0;
 
-  for (const link of links) {
+  for (const item of items) {
     checked++;
 
     const exists = await env.DB.prepare(`SELECT 1 FROM news WHERE link = ?`)
-      .bind(link)
+      .bind(item.link)
       .first();
     if (exists) {
       skipped++;
       continue;
     }
 
-    const articleRes = await fetch(link, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; nyanko-news-bot/1.0)",
-      },
-    });
-    if (!articleRes.ok) continue;
-
-    const html = await articleRes.text();
-
-    const ogTitle = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i);
-    const titleTag = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-    const rawTitle = (ogTitle?.[1] || titleTag?.[1] || "").trim();
-    const title = rawTitle.replace(/\s*\|\s*gamebiz.*$/i, "").trim();
-
-    const dateMatch =
-      html.match(/"datePublished"\s*:\s*"(\d{4}-\d{2}-\d{2})/i) ||
-      html.match(/property=["']article:published_time["'][^>]+content=["'](\d{4}-\d{2}-\d{2})/i) ||
-      html.match(/<time[^>]+datetime=["'](\d{4}-\d{2}-\d{2})/i);
-    const date = dateMatch ? dateMatch[1] : "";
-
-    if (!title) continue;
-
     await env.DB.prepare(
       `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
     )
-      .bind(title, link, date, "gamebizjp")
+      .bind(item.title, item.link, item.date, "gamebizjp")
       .run();
 
     inserted++;
@@ -88,7 +91,7 @@ export async function backfillGamebizListPage(env, { targetUrl, page = 1, maxChe
     pageUrl,
     page,
     status: listRes.status,
-    candidates: links.length,
+    candidates: items.length,
     checked,
     inserted,
     skipped,
