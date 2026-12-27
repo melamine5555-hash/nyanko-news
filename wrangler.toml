@@ -34,3 +34,4 @@ database_id = "1ecb9129-e55c-4e61-b159-e6bd91717006"
 binding = "DB"
 database_name = "nyanko-news-staging-db"
 database_id = "1ecb9129-e55c-4e61-b159-e6bd91717006"
+# ----- 検証環境（PR / ブランチ確認用）ここまで -----
