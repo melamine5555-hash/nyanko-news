@@ -107,6 +107,10 @@ function escapeXml(str = "") {
 function buildRssXml(items, options) {
   const { title, link, description, feedUrl } = options;
 
+  // D1のニュース行リストから全体RSS（RSS 2.0）のXMLを組み立てる
+function buildRssXml(items, options) {
+  const { title, link, description, feedUrl } = options;
+
   // 各記事を <item> 要素へ変換
   const itemsXml = (items || [])
     .map((item) => {
@@ -114,8 +118,9 @@ function buildRssXml(items, options) {
       const pubDate = item.date
         ? new Date(`${item.date}T00:00:00Z`).toUTCString()
         : "";
-      // 表示用の提供元名（未定義環境でも落ちないようにフォールバック）
-      const sourceLabel = SOURCE_LABEL_MAP[item.source] || item.source || "";
+      // 「最新」と同じく重複があれば「他」を添える
+      const baseLabel = SOURCE_LABEL_MAP[item.source] || item.source || "";
+      const sourceLabel = item.hasDuplicates ? `${baseLabel} 他` : baseLabel;
 
       return `
     <item>
@@ -160,20 +165,24 @@ export default {
       }
       const offset = (page - 1) * perPage;
 
-      // 全体RSSフィード配信（/feed.xml のみ・直近15件）
+      // 全体RSSフィード配信（/feed.xml のみ・重複除去後に直近15件）
       if (path === "/feed.xml") {
+        // 重複除去後に15件そろうよう、少し多めに取得しておく
         const { results } = await env.DB.prepare(
-          `SELECT title, link, date, source FROM news ORDER BY date DESC, id DESC LIMIT 15`
+          `SELECT title, link, date, source FROM news ORDER BY date DESC, id DESC LIMIT 50`
         ).all();
-
+      
+        // 「最新」と同じ優先度・タイトル正規化ルールで重複をまとめる
+        const feedItems = deduplicateLatestNews(results || [], 15);
+      
         const origin = `${url.protocol}//${url.host}`;
-        const xml = buildRssXml(results, {
+        const xml = buildRssXml(feedItems, {
           title: "ポノス・にゃんこニュースまとめ",
           link: `${origin}/`,
           description: "にゃんこ大戦争関連ニュースのまとめフィード",
           feedUrl: `${origin}/feed.xml`,
         });
-
+      
         return new Response(xml, {
           headers: {
             // RSSリーダーがフィードとして認識するMIMEタイプ
