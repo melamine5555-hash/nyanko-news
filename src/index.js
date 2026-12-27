@@ -107,10 +107,6 @@ function escapeXml(str = "") {
 function buildRssXml(items, options) {
   const { title, link, description, feedUrl } = options;
 
-  // D1のニュース行リストから全体RSS（RSS 2.0）のXMLを組み立てる
-function buildRssXml(items, options) {
-  const { title, link, description, feedUrl } = options;
-
   // 各記事を <item> 要素へ変換
   const itemsXml = (items || [])
     .map((item) => {
