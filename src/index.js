@@ -24,7 +24,7 @@ const DATA_SOURCES = [
   {
   key: "gamebizjp",
   name: "gamebiz",
-  url: "https://gamebiz.jp/",
+  url: "https://gamebiz.jp/news/company/3559",
   description: "ゲーム業界メディア「gamebiz」のにゃんこ大戦争・ポノス関連の記事を取得しています。",
   filterPath: "/gamebizjp",
   },
