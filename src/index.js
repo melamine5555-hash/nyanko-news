@@ -1,7 +1,3 @@
-// 過去分格納終わったら無効化するここから
-//import { backfill4Gamer } from "./backfill.js";
-// 過去分格納終わったら無効化するここまで
-
 // ===== ニュース提供元マスタ（ここに追加していく） =====
 const DATA_SOURCES = [
   {
@@ -180,18 +176,6 @@ export default {
           headers: { "Cache-Control": "public, max-age=86400" },
         });
       }
-
-        // 過去分格納終わったら無効化するここから
-        if (url.pathname === "/backfill/4gamer") {
-          const game = url.searchParams.get("game") || undefined; // G019360 or G020293
-          const from = url.searchParams.get("from") || "1";
-          const to = url.searchParams.get("to") || "6";
-          const result = await backfill4Gamer(env, { game, from, to });
-          return new Response(JSON.stringify(result, null, 2), {
-            headers: { "Content-Type": "application/json; charset=utf-8" },
-          });
-        }
-        // 過去分格納終わったら無効化するここまで
       
       // 全体RSSフィード配信（/feed.xml のみ・重複除去後に直近15件）
       if (path === "/feed.xml") {
@@ -1073,8 +1057,8 @@ try {
       }
     }
   } catch (e) {
-    console.error("4Gamer fetch error:", e);
+    console.error("4Gamernet fetch error:", e);
   }
   
-  console.log(`Collected: PR TIMES=${prCount}, ponosjp=${ponosjpCount}, battlecatsclub=${battlecatsCount}, gamebizjp=${gamebizjpCount}, 4Gamer=${fourGamerCount}`);
+  console.log(`Collected: PR TIMES=${prCount}, ponosjp=${ponosjpCount}, battlecatsclub=${battlecatsCount}, gamebizjp=${gamebizjpCount}, 4Gamernet=${fourGamerCount}`);
 }
