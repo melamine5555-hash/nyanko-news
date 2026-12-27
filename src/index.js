@@ -1028,6 +1028,18 @@ try {
         const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
         const link = linkMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
 
+        const normalizedLink = link.replace(/\/+$/, "");
+        if (
+          !title ||
+          !link ||
+          title === "4Gamer.net" ||
+          normalizedLink === "https://www.4gamer.net" ||
+          normalizedLink === "http://www.4gamer.net" ||
+          !/^https?:\/\/(www\.)?4gamer\.net\/(games|news|articles)\//i.test(link)
+        ) {
+          continue;
+        }        
+        
         let date = "";
         if (dateMatch) {
           const rawDate = dateMatch[1].trim();
