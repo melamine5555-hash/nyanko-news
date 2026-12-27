@@ -1,4 +1,6 @@
-
+// gamebiz過去分取得終わったら消すここから
+import { backfillGamebizListPage } from "./backfill.js";
+// gamebiz過去分取得終わったら消すここまで
 
 // ===== ニュース提供元マスタ（ここに追加していく） =====
 const DATA_SOURCES = [
@@ -100,7 +102,18 @@ export default {
   async fetch(request, env, ctx) {
     try {
       const url = new URL(request.url);
-      const path = url.pathname;      
+      const path = url.pathname;  
+
+// gamebiz過去分取得終わったら消すここから
+if (path === "/admin/backfill/gamebizjp") {
+  const targetUrl = url.searchParams.get("url") || "https://gamebiz.jp/news/tag/2097";
+  const page = Number(url.searchParams.get("page") || "1");
+  const maxChecks = Number(url.searchParams.get("maxChecks") || "30");
+
+  const result = await backfillGamebizListPage(env, { targetUrl, page, maxChecks });
+  return Response.json(result);
+}
+// gamebiz過去分取得終わったら消すここまで      
       
       // ページ番号
       const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10));
@@ -806,10 +819,10 @@ async function collectNews(env) {
     console.error("battlecatsclub RSS fetch error:", e);
   }
 
-  // ----- 4. gamebizjp（本文キーワード判定） -----
+// ----- 4. gamebizjp（本文HTMLのリンク／タグ一致判定） -----
 let gamebizjpCount = 0;
 try {
-  const keywords = ["にゃんこ大戦争", "ポノス", "PONOS"];
+  const markers = ["/companies/3559#articles", "/news/tag/2097"];
   const gamebizFeedUrl = "https://gamebiz.jp/feed.rss";
 
   const feedRes = await fetch(gamebizFeedUrl, {
@@ -825,7 +838,7 @@ try {
     const candidates = [];
     let match;
 
-    while ((match = itemRegex.exec(xmlText)) !== null && candidates.length < 15) {
+    while ((match = itemRegex.exec(xmlText)) !== null && candidates.length < 20) {
       const itemContent = match[1];
       const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
       const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
@@ -852,22 +865,13 @@ try {
         .first();
       if (exists) continue;
 
-      let matched = keywords.some((kw) => item.title.includes(kw));
+      const articleRes = await fetch(item.link, {
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; nyanko-news-bot/1.0)" },
+      });
+      if (!articleRes.ok) continue;
 
-      if (!matched) {
-        const articleRes = await fetch(item.link, {
-          headers: { "User-Agent": "Mozilla/5.0 (compatible; nyanko-news-bot/1.0)" },
-        });
-        if (!articleRes.ok) continue;
-
-        const html = await articleRes.text();
-        const plainText = html
-          .replace(/<script[\s\S]*?<\/script>/gi, " ")
-          .replace(/<style[\s\S]*?<\/style>/gi, " ")
-          .replace(/<[^>]+>/g, " ");
-
-        matched = keywords.some((kw) => plainText.includes(kw));
-      }
+      const html = await articleRes.text();
+      const matched = markers.some((marker) => html.includes(marker));
 
       if (matched) {
         await env.DB.prepare(
@@ -882,6 +886,5 @@ try {
 } catch (e) {
   console.error("gamebizjp fetch error:", e);
 }
-
   console.log(`Collected: PR TIMES=${prCount}, ponosjp=${ponosjpCount}, battlecatsclub=${battlecatsCount}`);
 }
