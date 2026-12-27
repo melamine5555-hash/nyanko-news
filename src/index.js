@@ -1,7 +1,3 @@
-// gamebiz過去分取得終わったら消すここから
-import { backfillGamebizListPage } from "./backfill.js";
-// gamebiz過去分取得終わったら消すここまで
-
 // ===== ニュース提供元マスタ（ここに追加していく） =====
 const DATA_SOURCES = [
   {
@@ -102,18 +98,7 @@ export default {
   async fetch(request, env, ctx) {
     try {
       const url = new URL(request.url);
-      const path = url.pathname;  
-
-// gamebiz過去分取得終わったら消すここから
-if (path === "/admin/backfill/gamebizjp") {
-  const targetUrl = url.searchParams.get("url") || "https://gamebiz.jp/news/tag/2097";
-  const page = Number(url.searchParams.get("page") || "1");
-  const maxChecks = Number(url.searchParams.get("maxChecks") || "30");
-
-  const result = await backfillGamebizListPage(env, { targetUrl, page, maxChecks });
-  return Response.json(result);
-}
-// gamebiz過去分取得終わったら消すここまで      
+      const path = url.pathname;      
       
       // ページ番号
       const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10));
