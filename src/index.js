@@ -29,11 +29,11 @@ const DATA_SOURCES = [
   filterPath: "/gamebizjp",
   },
   {
-    key: "4gamernet",
+    key: "4Gamernet",
     name: "4Gamer.net",
     url: "https://www.4gamer.net/games/193/G019360/",
     description: "総合ゲーム情報サイト「4Gamer.net」のにゃんこ大戦争関連の記事を取得しています。",
-    filterPath: "/4gamer",
+    filterPath: "/4Gamernet",
   },
 ];
 
@@ -47,7 +47,7 @@ const SOURCE_PRIORITY = [
   "ponosjp",        // ポノス公式HP
   "prtimes",        // PR TIMES
   "gamebizjp",      // gamebiz
-  "4gamernet",      // 4Gamer.net
+  "4Gamernet",      // 4Gamer.net
 ];
 
 function getSourcePriority(source) {
@@ -225,8 +225,8 @@ export default {
         sourceFilter = "prtimes";
       } else if (path === "/gamebizjp") {
         sourceFilter = "gamebizjp";
-      } else if (path === "/4gamernet") {
-        sourceFilter = "4gamernet";
+      } else if (path === "/4Gamernet") {
+        sourceFilter = "4Gamernet";
       } else if (path === "/sources") {
         isSourcesPage = true;
         pageTitle = "ニュース提供元一覧";
@@ -621,7 +621,7 @@ export default {
           <a href="/battlecatsclub" class="${path === "/battlecatsclub" ? "active" : ""}">にゃんこポータル</a>
           <a href="/prtimes" class="${path === "/prtimes" ? "active" : ""}">PR TIMES</a>
           <a href="/gamebizjp" class="${path === "/gamebizjp" ? "active" : ""}">gamebiz</a>
-          <a href="/4gamernet" class="${path === "/4gamernet" ? "active" : ""}">4Gamer</a>
+          <a href="/4Gamernet" class="${path === "/4Gamernet" ? "active" : ""}">4Gamer</a>
           <a href="/all" class="${path === "/all" ? "active" : ""}">すべて</a>
         </nav>
       `;
@@ -1038,15 +1038,15 @@ try {
         await env.DB.prepare(
           `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
         )
-          .bind(title, link, date, "4gamer")
+          .bind(title, link, date, "4Gamernet")
           .run();
 
         fourGamerCount++;
       }
     }
   } catch (e) {
-    console.error("4gamer fetch error:", e);
+    console.error("4Gamer fetch error:", e);
   }
   
-  console.log(`Collected: PR TIMES=${prCount}, ponosjp=${ponosjpCount}, battlecatsclub=${battlecatsCount}, gamebizjp=${gamebizjpCount}, 4gamer=${fourGamerCount}`);
+  console.log(`Collected: PR TIMES=${prCount}, ponosjp=${ponosjpCount}, battlecatsclub=${battlecatsCount}, gamebizjp=${gamebizjpCount}, 4Gamer=${fourGamerCount}`);
 }
