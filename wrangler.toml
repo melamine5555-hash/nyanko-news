@@ -12,4 +12,4 @@ enabled = true
 invocation_logs = true
 
 [triggers]
-crons = ["*/5 * * * *"]
+crons = ["* */1 * * *"]
