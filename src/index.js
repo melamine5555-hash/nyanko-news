@@ -1,5 +1,5 @@
 // gamebiz過去分取得終わったら消すここから
-import { backfillGamebizMonth } from "./backfill.js";
+import { backfillGamebizListPage } from "./backfill.js";
 // gamebiz過去分取得終わったら消すここまで
 
 // ===== ニュース提供元マスタ（ここに追加していく） =====
