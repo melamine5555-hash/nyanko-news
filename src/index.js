@@ -93,6 +93,58 @@ function deduplicateLatestNews(items, limit = 10) {
   return merged.slice(0, limit);
 }
 
+// XMLとして壊れないように特殊文字をエスケープする
+function escapeXml(str = "") {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+// D1のニュース行リストからRSS 2.0のXML文字列を組み立てる
+function buildRssXml(items, options) {
+  const { title, link, description, feedUrl } = options;
+
+  // 各記事を <item> 要素に変換（最大件数は呼び出し側でLIMIT制御）
+  const itemsXml = (items || [])
+    .map((item) => {
+      // YYYY-MM-DD を RSS標準の RFC 2822 形式（GMT）に変換
+      const pubDate = item.date
+        ? new Date(`${item.date}T00:00:00Z`).toUTCString()
+        : "";
+      // 表示用の提供元名（未定義環境でも落ちないようにフォールバック）
+      const sourceLabel =
+        typeof SOURCE_LABEL_MAP !== "undefined"
+          ? SOURCE_LABEL_MAP[item.source] || item.source || ""
+          : item.source || "";
+
+      return `
+    <item>
+      <title>${escapeXml(item.title)}</title>
+      <link>${escapeXml(item.link)}</link>
+      <guid isPermaLink="true">${escapeXml(item.link)}</guid>
+      ${pubDate ? `<pubDate>${pubDate}</pubDate>` : ""}
+      ${sourceLabel ? `<category>${escapeXml(sourceLabel)}</category>` : ""}
+    </item>`;
+    })
+    .join("");
+
+  // atom:link を入れておくとRSSリーダー側の自己参照チェックが通りやすい
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>${escapeXml(title)}</title>
+    <link>${escapeXml(link)}</link>
+    <description>${escapeXml(description)}</description>
+    <language>ja</language>
+    <atom:link href="${escapeXml(feedUrl)}" rel="self" type="application/rss+xml" />
+    ${itemsXml}
+  </channel>
+</rss>`;
+}
+
 export default {
   // ===== ページ表示 =====
   async fetch(request, env, ctx) {
@@ -110,6 +162,49 @@ export default {
         perPage = 10;
       }
       const offset = (page - 1) * perPage;
+
+      // RSSフィード配信（全体: /feed.xml / 提供元別: /feed.xml?source=gamebizjp）
+      if (url.pathname === "/feed.xml") {
+        const sourceParam = url.searchParams.get("source")?.trim() || "";
+        const hasSource = sourceParam.length > 0;
+      
+        // 新着順に直近15件を取得（ソース指定時はその提供元だけに絞る）
+        const query = hasSource
+          ? env.DB.prepare(
+              `SELECT title, link, date, source FROM news WHERE source = ? ORDER BY date DESC, id DESC LIMIT 15`
+            ).bind(sourceParam)
+          : env.DB.prepare(
+              `SELECT title, link, date, source FROM news ORDER BY date DESC, id DESC LIMIT 15`
+            );
+      
+        const { results } = await query.all();
+      
+        // チャンネルタイトル用の日本語ラベルを解決
+        const sourceLabel = hasSource
+          ? (typeof SOURCE_LABEL_MAP !== "undefined" && SOURCE_LABEL_MAP[sourceParam]) || sourceParam
+          : "";
+      
+        const origin = `${url.protocol}//${url.host}`;
+        const xml = buildRssXml(results, {
+          title: hasSource
+            ? `ポノス・にゃんこニュースまとめ（${sourceLabel}）`
+            : "ポノス・にゃんこニュースまとめ",
+          link: hasSource ? `${origin}/${encodeURIComponent(sourceParam)}` : `${origin}/`,
+          description: hasSource
+            ? `${sourceLabel} のにゃんこ大戦争関連ニュースフィード`
+            : "にゃんこ大戦争関連ニュースのまとめフィード",
+          feedUrl: `${origin}${url.pathname}${url.search}`,
+        });
+      
+        return new Response(xml, {
+          headers: {
+            // RSSリーダーがフィードとして認識するMIMEタイプ
+            "content-type": "application/rss+xml; charset=UTF-8",
+            // 5分キャッシュしてD1読み取り回数と負荷を抑える
+            "cache-control": "public, max-age=300",
+          },
+        });
+      }
 
       // ----- ルーティング -----
       let sourceFilter = null; // null = 全ソース
@@ -146,6 +241,7 @@ export default {
         <div class="footer">
           <a href="/sources">ニュース提供元一覧</a> ·
           <a href="/profile">管理人プロフィール</a>
+          <br><a href="/feed.xml">RSSフィード（全体）</a>
         </div>
       `;
 
@@ -261,6 +357,10 @@ export default {
       font-weight: normal;
     }
   </style>
+  
+  // RSS自動検出用（全体フィード） 
+  <link rel="alternate" type="application/rss+xml" title="ポノス・にゃんこニュースまとめ" href="/feed.xml" />
+
 </head>
 <body>
   <h1>${pageTitle}</h1>
@@ -331,6 +431,10 @@ export default {
             color: white;
           }
         </style>
+        
+        // RSS自動検出用（全体フィード） 
+        <link rel="alternate" type="application/rss+xml" title="ポノス・にゃんこニュースまとめ" href="/feed.xml" />
+        
       </head>
       <body>
         <h1>管理人プロフィール</h1>
@@ -635,6 +739,10 @@ export default {
       vertical-align: middle;
     }
   </style>
+
+   // RSS自動検出用（全体フィード） 
+   <link rel="alternate" type="application/rss+xml" title="ポノス・にゃんこニュースまとめ" href="/feed.xml" />
+  
 </head>
 <body>
   <h1>${pageTitle}</h1>
