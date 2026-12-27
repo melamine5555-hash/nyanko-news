@@ -872,15 +872,23 @@ try {
 
       const html = await articleRes.text();
       const matched = markers.some((marker) => html.includes(marker));
+      if (!matched) continue;
 
-      if (matched) {
-        await env.DB.prepare(
-          `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
-        )
-          .bind(item.title, item.link, item.date, "gamebizjp")
-          .run();
-        gamebizjpCount++;
-      }
+      // 記事HTMLの .article__published-at から YYYY.MM.DD → YYYY-MM-DD を優先取得
+      const pubMatch = html.match(
+        /class=["'][^"']*article__published-at[^"']*["'][^>]*>[\s\S]*?(20\d{2})[.\-/](\d{1,2})[.\-/](\d{1,2})/i
+      );
+      const date = pubMatch
+        ? `${pubMatch[1]}-${pubMatch[2].padStart(2, "0")}-${pubMatch[3].padStart(2, "0")}`
+        : item.date;
+
+      await env.DB.prepare(
+        `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
+      )
+        .bind(item.title, item.link, date, "gamebizjp")
+        .run();
+      gamebizjpCount++;
+    }
     }
   }
 } catch (e) {
