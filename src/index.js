@@ -1,5 +1,48 @@
+// ==============================
+// 収集処理
+// ==============================
+import { DATA_SOURCES } from "./config/sources.js";
+import { runIngestion } from "./ingest/runner.js";
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+
+    // 開発・ステージング手動取り込み（本番および SYNC_TOKEN 未設定時は 404）
+    if (url.pathname === "/__dev/ingest" && request.method === "POST") {
+      if (env.ENVIRONMENT === "production" || !env.SYNC_TOKEN) {
+        return new Response("Not Found", { status: 404 });
+      }
+      const token = request.headers.get("x-sync-token");
+      if (!token || token !== env.SYNC_TOKEN) {
+        return new Response("Unauthorized", { status: 401 });
+      }
+      const result = await runIngestion(env, "manual");
+      return Response.json({ ok: true, ...result });
+    }
+
+    // ソース別フィルタ（/prtimesjp, /ponosjp, /battlecatsclub, /4Gamernet, /gamebizjp）
+    const matchedSource = DATA_SOURCES.find((s) => s.filterPath === url.pathname);
+    if (matchedSource) {
+      return handleSourcePage(request, env, matchedSource);
+    }
+
+    // トップページ（/）など既存のルーティングへ接続
+    if (url.pathname === "/") {
+      return handleHomePage(request, env);
+    }
+
+    void ctx;
+    return new Response("Not Found", { status: 404 });
+  },
+
+  async scheduled(event, env, ctx) {
+    void event;
+    ctx.waitUntil(runIngestion(env, "scheduled"));
+  },
+};
+
 // ===== ニュース提供元マスタ（ここに追加していく） =====
-const DATA_SOURCES = [
   {
     key: "ponosjp",
     name: "ポノス公式HP",
@@ -151,7 +194,6 @@ function buildRssXml(items, options) {
 </rss>`;
 }
 
-export default {
   // ===== ページ表示 =====
   async fetch(request, env, ctx) {
     try {
@@ -855,49 +897,5 @@ export default {
   // ===== Cron で収集のみ実行 =====
   async scheduled(event, env, ctx) {
     ctx.waitUntil(collectNews(env));
-  },
-};
-
-// ==============================
-// 収集処理
-// ==============================
-import { DATA_SOURCES } from "./config/sources.js";
-import { runIngestion } from "./ingest/runner.js";
-
-export default {
-  async fetch(request, env, ctx) {
-    const url = new URL(request.url);
-
-    // 開発・ステージング手動取り込み（本番および SYNC_TOKEN 未設定時は 404）
-    if (url.pathname === "/__dev/ingest" && request.method === "POST") {
-      if (env.ENVIRONMENT === "production" || !env.SYNC_TOKEN) {
-        return new Response("Not Found", { status: 404 });
-      }
-      const token = request.headers.get("x-sync-token");
-      if (!token || token !== env.SYNC_TOKEN) {
-        return new Response("Unauthorized", { status: 401 });
-      }
-      const result = await runIngestion(env, "manual");
-      return Response.json({ ok: true, ...result });
-    }
-
-    // ソース別フィルタ（/prtimesjp, /ponosjp, /battlecatsclub, /4Gamernet, /gamebizjp）
-    const matchedSource = DATA_SOURCES.find((s) => s.filterPath === url.pathname);
-    if (matchedSource) {
-      return handleSourcePage(request, env, matchedSource);
-    }
-
-    // トップページ（/）など既存のルーティングへ接続
-    if (url.pathname === "/") {
-      return handleHomePage(request, env);
-    }
-
-    void ctx;
-    return new Response("Not Found", { status: 404 });
-  },
-
-  async scheduled(event, env, ctx) {
-    void event;
-    ctx.waitUntil(runIngestion(env, "scheduled"));
   },
 };
