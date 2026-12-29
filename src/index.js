@@ -522,17 +522,17 @@ export default {
 
               <div class="source-note-item">
                 <h3>PR TIMES（ポノス株式会社）</h3>
-                <p>ポノス公式とにゃんこポータルとほぼ被りそうだけど念のため。</p>
+                <p>ポノス公式とにゃんこポータルとほぼ被りそうだけど念のため</p>
               </div>
 
               <div class="source-note-item">
                 <h3>gamebiz</h3>
-                <p>ポノスへのインタビュー記事があるのが魅力。</p>
+                <p>ポノスへのインタビュー記事があるのが魅力</p>
               </div>
 
               <div class="source-note-item">
                 <h3>4Gamer.net</h3>
-                <p>セルラン分析が売り。</p>
+                <p>セルラン記事ににゃんこが載ってると嬉しいので</p>
               </div>
             </div>
           </div>
