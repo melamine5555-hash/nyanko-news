@@ -9,7 +9,6 @@ export const DATA_SOURCES = [
   {
     key: "prtimesjp",
     name: "PR TIMES（ポノス株式会社）",
-    label: "PR TIMES",
     description:
       "プレスリリース配信サービス「PR TIMES」に配信されたポノス株式会社の公式リリースを取得しています。",
     filterPath: "/prtimesjp",
@@ -19,7 +18,6 @@ export const DATA_SOURCES = [
   {
     key: "ponosjp",
     name: "ポノス公式HP",
-    label: "ponosjp",
     description:
       "ポノス株式会社（にゃんこ大戦争の運営）公式サイトのニュース一覧を取得しています。",
     filterPath: "/ponosjp",
@@ -29,7 +27,6 @@ export const DATA_SOURCES = [
   {
     key: "battlecatsclub",
     name: "にゃんこポータル",
-    label: "battlecatsclub",
     description:
       "にゃんこ大戦争公式サイト「にゃんこポータル」のニュース一覧を取得しています。",
     filterPath: "/battlecatsclub",
@@ -39,7 +36,6 @@ export const DATA_SOURCES = [
   {
     key: "4gamernet",
     name: "4Gamer.net",
-    label: "4gamernet",
     description:
       "総合ゲーム情報サイト「4Gamer.net」のにゃんこ大戦争関連の記事を取得しています。",
     filterPath: "/4gamernet",
@@ -71,7 +67,6 @@ export const DATA_SOURCES = [
   {
     key: "gamebizjp",
     name: "gamebiz",
-    label: "gamebiz",
     description:
       "ゲーム業界メディア「gamebiz」のにゃんこ大戦争・ポノス関連の記事を取得しています。",
     filterPath: "/gamebizjp",
