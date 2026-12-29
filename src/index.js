@@ -1096,82 +1096,155 @@ async function collectNews(env) {
     console.error("battlecatsclub fetch error:", e);
   }
 
-// ----- 4. gamebizjp（本文HTMLのリンク／タグ一致判定） -----
-let gamebizjpCount = 0;
-try {
-  const markers = ["/companies/3559#articles", "/news/tag/2097"];
-  const gamebizFeedUrl = "https://gamebiz.jp/feed.rss";
-
-  const feedRes = await fetch(gamebizFeedUrl, {
-    headers: {
+  // ----- 4. gamebizjp（企業・タグ領域スコープ判定＋一括照合・バッチINSERT） -----
+  let gamebizjpCount = 0;
+  try {
+    const markers = ["/companies/3559", "/news/tag/2097"];
+    const gamebizFeedUrl = "https://gamebiz.jp/feed.rss";
+    const headers = {
       "User-Agent": "Mozilla/5.0 (compatible; nyanko-news-bot/1.0)",
       Accept: "application/rss+xml, application/xml, text/xml, */*",
-    },
-  });
-
-  if (feedRes.ok) {
-    const xmlText = await feedRes.text();
-    const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
-    const candidates = [];
-    let match;
-
-    while ((match = itemRegex.exec(xmlText)) !== null && candidates.length < 20) {
-      const itemContent = match[1];
-      const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-      const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
-      const dateMatch =
-        itemContent.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i) ||
-        itemContent.match(/<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i);
-
-      if (!titleMatch || !linkMatch) continue;
-
-      const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
-      const link = linkMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
-      let date = "";
-      if (dateMatch) {
-        const d = new Date(dateMatch[1].trim());
-        date = !isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : dateMatch[1].trim().slice(0, 10);
+    };
+  
+    const extractScopeHtml = (html) => {
+      const scopePatterns = [
+        /<div[^>]*class=["'][^"']*article__companies[^"']*["'][^>]*>[\s\S]*?(?:<\/article>|<\/main>|<section|<footer|$)/i,
+        /<(?:div|ul|section)[^>]*class=["'][^"']*(?:article__tags|tag-list|tags-list|entry-tags)[^"']*["'][^>]*>[\s\S]*?<\/(?:div|ul|section)>/i,
+      ];
+  
+      const scopes = [];
+      for (const pattern of scopePatterns) {
+        const m = html.match(pattern);
+        if (m?.[0]) scopes.push(m[0]);
       }
-
-      candidates.push({ title, link, date });
+  
+      // 記事本文エリア内のタグ・企業リンク群も補助的に拾う
+      const articleMatch = html.match(/<article[^>]*>([\s\S]*?)<\/article>/i);
+      if (articleMatch?.[1]) {
+        const linkMatches = articleMatch[1].match(
+          /<a[^>]*href=["'][^"']*(?:\/companies\/\d+|\/news\/tag\/\d+)[^"']*["'][^>]*>[\s\S]*?<\/a>/gi
+        );
+        if (linkMatches?.length) {
+          scopes.push(linkMatches.join(" "));
+        }
+      }
+  
+      return scopes.join("\n");
+    };
+  
+    const feedRes = await fetch(gamebizFeedUrl, { headers });
+    if (feedRes.ok) {
+      const xmlText = await feedRes.text();
+      const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
+      const candidatesMap = new Map();
+      let match;
+  
+      while ((match = itemRegex.exec(xmlText)) !== null && candidatesMap.size < 20) {
+        const itemContent = match[1];
+        const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+        const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
+        const dateMatch =
+          itemContent.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i) ||
+          itemContent.match(/<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i);
+  
+        if (!titleMatch || !linkMatch) continue;
+  
+        const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
+        const link = linkMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
+        if (!title || !link) continue;
+  
+        let date = "";
+        if (dateMatch) {
+          const d = new Date(dateMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim());
+          if (!Number.isNaN(d.getTime())) {
+            date = new Date(d.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+          } else {
+            date = dateMatch[1].trim().slice(0, 10);
+          }
+        }
+  
+        if (!candidatesMap.has(link)) {
+          candidatesMap.set(link, { title, link, date });
+        }
+      }
+  
+      const candidates = Array.from(candidatesMap.values());
+  
+      // 1. 既存 link をチャンク単位で一括照合
+      const existingLinks = new Set();
+      const chunkSize = 50;
+      for (let i = 0; i < candidates.length; i += chunkSize) {
+        const chunk = candidates.slice(i, i + chunkSize).map((x) => x.link);
+        const placeholders = chunk.map(() => "?").join(", ");
+        const { results } = await env.DB.prepare(
+          `SELECT link FROM news WHERE link IN (${placeholders})`
+        )
+          .bind(...chunk)
+          .all();
+  
+        for (const row of results || []) {
+          if (row?.link) existingLinks.add(row.link);
+        }
+      }
+  
+      const uncheckedItems = candidates.filter((item) => !existingLinks.has(item.link));
+  
+      // 2. 未登録記事のみ HTML を取得して企業・タグ領域で判定
+      const matchedItems = [];
+      const fetchConcurrency = 5;
+      for (let i = 0; i < uncheckedItems.length; i += fetchConcurrency) {
+        const batch = uncheckedItems.slice(i, i + fetchConcurrency);
+        const results = await Promise.all(
+          batch.map(async (item) => {
+            try {
+              const articleRes = await fetch(item.link, { headers });
+              if (!articleRes.ok) return null;
+  
+              const html = await articleRes.text();
+              const scopeHtml = extractScopeHtml(html);
+              // スコープが取れた場合はその範囲のみ、取れなかった場合のみ全文フォールバック
+              const targetText = scopeHtml || html;
+              if (!markers.some((marker) => targetText.includes(marker))) return null;
+  
+              const pubMatch = html.match(
+                /class=["'][^"']*article__published-at[^"']*["'][^>]*>[\s\S]*?(20\d{2})[.\-/](\d{1,2})[.\-/](\d{1,2})/i
+              );
+              const date = pubMatch
+                ? `${pubMatch[1]}-${pubMatch[2].padStart(2, "0")}-${pubMatch[3].padStart(2, "0")}`
+                : item.date;
+  
+              return { title: item.title, link: item.link, date };
+            } catch (err) {
+              console.error("gamebizjp article fetch error:", item.link, err);
+              return null;
+            }
+          })
+        );
+  
+        for (const row of results) {
+          if (row) matchedItems.push(row);
+        }
+      }
+  
+      // 3. 該当記事のみバッチ INSERT
+      for (let i = 0; i < matchedItems.length; i += chunkSize) {
+        const chunk = matchedItems.slice(i, i + chunkSize);
+        const statements = chunk.map((item) =>
+          env.DB.prepare(
+            `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
+          ).bind(item.title, item.link, item.date, "gamebizjp")
+        );
+        const batchResults = await env.DB.batch(statements);
+        for (const res of batchResults || []) {
+          gamebizjpCount += res?.meta?.changes ?? 0;
+        }
+      }
     }
-
-    for (const item of candidates) {
-      const exists = await env.DB.prepare(`SELECT 1 FROM news WHERE link = ?`)
-        .bind(item.link)
-        .first();
-      if (exists) continue;
-
-      const articleRes = await fetch(item.link, {
-        headers: { "User-Agent": "Mozilla/5.0 (compatible; nyanko-news-bot/1.0)" },
-      });
-      if (!articleRes.ok) continue;
-
-      const html = await articleRes.text();
-      const matched = markers.some((marker) => html.includes(marker));
-      if (!matched) continue;
-
-      // 記事HTMLの .article__published-at から YYYY.MM.DD → YYYY-MM-DD を優先取得
-      const pubMatch = html.match(
-        /class=["'][^"']*article__published-at[^"']*["'][^>]*>[\s\S]*?(20\d{2})[.\-/](\d{1,2})[.\-/](\d{1,2})/i
-      );
-      const date = pubMatch
-        ? `${pubMatch[1]}-${pubMatch[2].padStart(2, "0")}-${pubMatch[3].padStart(2, "0")}`
-        : item.date;
-
-      await env.DB.prepare(
-        `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
-      )
-        .bind(item.title, item.link, date, "gamebizjp")
-        .run();
-      gamebizjpCount++;
-    }
+  } catch (e) {
+    console.error("gamebizjp fetch error:", e);
   }
-} catch (e) {
-  console.error("gamebizjp fetch error:", e);
-}
 
-// ----- 5. 4Gamer.net（G019360 / G020293） -----
+  // ----- 5. 4Gamer.net（G019360 / G020293） -----
   let fourGamerCount = 0;
   try {
     const fourGamerFeeds = [
