@@ -1,4 +1,3 @@
-// src/ingest/runner.js
 import { DATA_SOURCES } from "../config/sources.js";
 import { fetchRssItems } from "./rss.js";
 import { insertNewItems, recordIngestRun } from "./store.js";
@@ -16,7 +15,7 @@ export async function runIngestion(env, triggerType = "scheduled") {
           : await fetchRssItems(sourceConfig);
 
       const inserted = await insertNewItems(env, sourceConfig.key, items);
-      counts[sourceConfig.label] = inserted;
+      counts[sourceConfig.key] = inserted;
 
       await recordIngestRun(env, {
         runAt,
@@ -29,7 +28,7 @@ export async function runIngestion(env, triggerType = "scheduled") {
       });
     } catch (err) {
       const message = String(err?.message || err);
-      counts[sourceConfig.label] = 0;
+      counts[sourceConfig.key] = 0;
       failures.push(`${sourceConfig.key}: ${message}`);
       console.error(`ingest failed [${sourceConfig.key}]:`, message);
 
@@ -46,7 +45,7 @@ export async function runIngestion(env, triggerType = "scheduled") {
   }
 
   const summary = Object.entries(counts)
-    .map(([label, cnt]) => `${label}=${cnt}`)
+    .map(([key, cnt]) => `${key}=${cnt}`)
     .join(", ");
   console.log(`Collected: ${summary}`);
 
