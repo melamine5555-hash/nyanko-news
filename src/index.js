@@ -1244,71 +1244,89 @@ async function collectNews(env) {
     console.error("gamebizjp fetch error:", e);
   }
 
-  // ----- 5. 4Gamer.net（G019360 / G020293） -----
+  // ----- 5. 4Gamer.net (4Gamernet) -----
   let fourGamerCount = 0;
   try {
-    const fourGamerFeeds = [
+    const rssUrls = [
       "https://www.4gamer.net/games/193/G019360/contents.xml",
       "https://www.4gamer.net/games/202/G020293/contents.xml",
     ];
 
-    for (const feedUrl of fourGamerFeeds) {
-      const res = await fetch(feedUrl, {
-        headers: {
-          "User-Agent": "Mozilla/5.0 (compatible; nyanko-news-bot/1.0)",
-          Accept: "application/rss+xml, application/xml, text/xml, */*",
-        },
-      });
-      if (!res.ok) continue;
+    const candidatesMap = new Map();
+    const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
 
-      const buf = await res.arrayBuffer();
-      let xmlText = new TextDecoder("utf-8").decode(buf);
-      if (xmlText.includes("encoding=\"Shift_JIS\"") || xmlText.includes("encoding='Shift_JIS'")) {
-        xmlText = new TextDecoder("shift_jis").decode(buf);
-      }
+    for (const rssUrl of rssUrls) {
+      const response = await fetch(rssUrl);
+      if (!response.ok) continue;
+      const xmlText = await response.text();
 
-      const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
       let match;
-
       while ((match = itemRegex.exec(xmlText)) !== null) {
         const itemContent = match[1];
         const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
         const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
         const dateMatch =
-          itemContent.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i) ||
-          itemContent.match(/<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i);
+          itemContent.match(/<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i) ||
+          itemContent.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i);
 
         if (!titleMatch || !linkMatch) continue;
 
         const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
         const link = linkMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
+        if (!title || !link) continue;
 
-        const normalizedLink = link.replace(/\/+$/, "");
-        if (
-          !title ||
-          !link ||
-          title === "4Gamer.net" ||
-          normalizedLink === "https://www.4gamer.net" ||
-          normalizedLink === "http://www.4gamer.net" ||
-          !/^https?:\/\/(www\.)?4gamer\.net\/(games|news|articles)\//i.test(link)
-        ) {
-          continue;
-        }        
-        
         let date = "";
         if (dateMatch) {
-          const rawDate = dateMatch[1].trim();
-          const d = new Date(rawDate);
-          date = !isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : rawDate.slice(0, 10);
+          const rawDate = dateMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
+          const isoMatch = rawDate.match(/^(\d{4}-\d{2}-\d{2})/);
+          if (isoMatch) {
+            date = isoMatch[1];
+          } else {
+            const parsed = new Date(rawDate);
+            if (!Number.isNaN(parsed.getTime())) {
+              date = new Date(parsed.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+            }
+          }
         }
 
-        await env.DB.prepare(
-          `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
-        )
-          .bind(title, link, date, "4Gamernet")
-          .run();
+        if (!candidatesMap.has(link)) {
+          candidatesMap.set(link, { title, link, date });
+        }
+      }
+    }
 
-        fourGamerCount++;
+    const uniqueItems = Array.from(candidatesMap.values());
+
+    // 既存 link をチャンク単位で一括照合
+    const existingLinks = new Set();
+    const chunkSize = 50;
+    for (let i = 0; i < uniqueItems.length; i += chunkSize) {
+      const chunk = uniqueItems.slice(i, i + chunkSize).map((x) => x.link);
+      const placeholders = chunk.map(() => "?").join(", ");
+      const { results } = await env.DB.prepare(
+        `SELECT link FROM news WHERE link IN (${placeholders})`
+      )
+        .bind(...chunk)
+        .all();
+
+      for (const row of results || []) {
+        if (row?.link) existingLinks.add(row.link);
+      }
+    }
+
+    const newItems = uniqueItems.filter((item) => !existingLinks.has(item.link));
+
+    // 新規分のみバッチ INSERT
+    for (let i = 0; i < newItems.length; i += chunkSize) {
+      const chunk = newItems.slice(i, i + chunkSize);
+      const statements = chunk.map((item) =>
+        env.DB.prepare(
+          `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
+        ).bind(item.title, item.link, item.date, "4Gamernet")
+      );
+      const batchResults = await env.DB.batch(statements);
+      for (const res of batchResults || []) {
+        fourGamerCount += res?.meta?.changes ?? 0;
       }
     }
   } catch (e) {
