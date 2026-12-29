@@ -1018,51 +1018,82 @@ async function collectNews(env) {
     console.error("ponosjp fetch error:", e);
   }
 
-  // ----- 3. にゃんこポータル RSS -----
+  // ----- 3. にゃんこポータル (battlecatsclub) -----
   try {
-    const battlecatsUrl = "https://battlecats.club/news/feed/";
-    const res = await fetch(battlecatsUrl, {
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        Accept: "application/rss+xml, application/xml, text/xml, */*",
-      },
-    });
-    const xmlText = await res.text();
+    const rssUrl = "https://battlecats.club/news/feed/";
+    const response = await fetch(rssUrl);
+    const xmlText = await response.text();
 
     const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
+    const candidates = [];
     let match;
 
     while ((match = itemRegex.exec(xmlText)) !== null) {
       const itemContent = match[1];
       const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
       const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
-      const dateMatch =
-        itemContent.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i) ||
-        itemContent.match(/<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i);
+      const pubDateMatch = itemContent.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i);
 
       if (titleMatch && linkMatch) {
         const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
         const link = linkMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
-
         let date = "";
-        if (dateMatch) {
-          const rawDate = dateMatch[1].trim();
-          const d = new Date(rawDate);
-          date = !isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : rawDate.slice(0, 10);
+        if (pubDateMatch) {
+          const parsed = new Date(pubDateMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim());
+          if (!Number.isNaN(parsed.getTime())) {
+            date = parsed.toISOString().slice(0, 10);
+          }
         }
 
-        await env.DB.prepare(
-          `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
-        )
-          .bind(title, link, date, "battlecatsclub")
-          .run();
+        if (title && link) {
+          candidates.push({ title, link, date });
+        }
+      }
+    }
 
-        battlecatsCount++;
+    // 同一フィード内の重複リンクを除外
+    const uniqueByLink = new Map();
+    for (const item of candidates) {
+      if (!uniqueByLink.has(item.link)) {
+        uniqueByLink.set(item.link, item);
+      }
+    }
+    const uniqueItems = Array.from(uniqueByLink.values());
+
+    // 既存 link をチャンク単位で一括照合
+    const existingLinks = new Set();
+    const chunkSize = 50;
+    for (let i = 0; i < uniqueItems.length; i += chunkSize) {
+      const chunk = uniqueItems.slice(i, i + chunkSize).map((x) => x.link);
+      const placeholders = chunk.map(() => "?").join(", ");
+      const { results } = await env.DB.prepare(
+        `SELECT link FROM news WHERE link IN (${placeholders})`
+      )
+        .bind(...chunk)
+        .all();
+
+      for (const row of results || []) {
+        if (row?.link) existingLinks.add(row.link);
+      }
+    }
+
+    const newItems = uniqueItems.filter((item) => !existingLinks.has(item.link));
+
+    // 新規分のみバッチ INSERT
+    for (let i = 0; i < newItems.length; i += chunkSize) {
+      const chunk = newItems.slice(i, i + chunkSize);
+      const statements = chunk.map((item) =>
+        env.DB.prepare(
+          `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
+        ).bind(item.title, item.link, item.date, "battlecatsclub")
+      );
+      const batchResults = await env.DB.batch(statements);
+      for (const res of batchResults || []) {
+        battlecatsCount += res?.meta?.changes ?? 0;
       }
     }
   } catch (e) {
-    console.error("battlecatsclub RSS fetch error:", e);
+    console.error("battlecatsclub fetch error:", e);
   }
 
 // ----- 4. gamebizjp（本文HTMLのリンク／タグ一致判定） -----
