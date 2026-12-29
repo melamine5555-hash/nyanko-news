@@ -1,31 +1,59 @@
-// RSS 系の取得・パース・JST 日付変換
+// src/ingest/rss.js
 import { toJstDateString } from "../lib/date.js";
 import { fetchWithRetry } from "../lib/http.js";
-import { extractItems, extractTag } from "../lib/xml.js";
+import { extractItemEntries, extractTag } from "../lib/xml.js";
+
+function normalizeFeedDate(rawDate) {
+  if (!rawDate) return "";
+  const isoMatch = rawDate.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (isoMatch) return isoMatch[1];
+  return toJstDateString(rawDate);
+}
 
 export async function fetchRssItems(sourceConfig) {
-  const res = await fetchWithRetry(sourceConfig.url, sourceConfig.fetchOptions);
-  const xmlText = await res.text();
-  const blocks = extractItems(xmlText);
+  const urls = Array.isArray(sourceConfig.urls)
+    ? sourceConfig.urls
+    : sourceConfig.url
+      ? [sourceConfig.url]
+      : [];
 
-  const items = [];
-  for (const block of blocks) {
-    const title = extractTag(block, "title");
-    const link = extractTag(block, "link");
-    const rawDate =
-      extractTag(block, "pubDate") ||
-      extractTag(block, "dc:date") ||
-      extractTag(block, "updated");
+  const byLink = new Map();
 
-    if (!title || !link) continue;
-    items.push({
-      title,
-      link,
-      date: toJstDateString(rawDate),
-    });
+  for (const url of urls) {
+    const res = await fetchWithRetry(url, sourceConfig.fetchOptions);
+    const xmlText = await res.text();
+    const entries = extractItemEntries(xmlText);
+
+    for (const { innerXml, about } of entries) {
+      const title = extractTag(innerXml, "title");
+      const rawLink = extractTag(innerXml, "link") || about;
+      const rawDate =
+        extractTag(innerXml, "pubDate") ||
+        extractTag(innerXml, "dc:date") ||
+        extractTag(innerXml, "date") ||
+        extractTag(innerXml, "updated");
+
+      if (!title || !rawLink) continue;
+
+      let link = rawLink;
+      try {
+        link = new URL(rawLink, url).toString();
+      } catch {
+        continue;
+      }
+
+      if (!byLink.has(link)) {
+        byLink.set(link, {
+          title,
+          link,
+          date: normalizeFeedDate(rawDate),
+        });
+      }
+    }
   }
 
+  const items = Array.from(byLink.values());
   return typeof sourceConfig.filterItems === "function"
-    ? sourceConfig.filterItems(items, xmlText)
+    ? sourceConfig.filterItems(items, "")
     : items;
 }
