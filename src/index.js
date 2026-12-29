@@ -1,94 +1,18 @@
-// ==============================
-// 収集処理
-// ==============================
 import { DATA_SOURCES } from "./config/sources.js";
 import { runIngestion } from "./ingest/runner.js";
 
-export default {
-  async fetch(request, env, ctx) {
-    const url = new URL(request.url);
-
-    // 開発・ステージング手動取り込み（本番および SYNC_TOKEN 未設定時は 404）
-    if (url.pathname === "/__dev/ingest" && request.method === "POST") {
-      if (env.ENVIRONMENT === "production" || !env.SYNC_TOKEN) {
-        return new Response("Not Found", { status: 404 });
-      }
-      const token = request.headers.get("x-sync-token");
-      if (!token || token !== env.SYNC_TOKEN) {
-        return new Response("Unauthorized", { status: 401 });
-      }
-      const result = await runIngestion(env, "manual");
-      return Response.json({ ok: true, ...result });
-    }
-
-    // ソース別フィルタ（/prtimesjp, /ponosjp, /battlecatsclub, /4Gamernet, /gamebizjp）
-    const matchedSource = DATA_SOURCES.find((s) => s.filterPath === url.pathname);
-    if (matchedSource) {
-      return handleSourcePage(request, env, matchedSource);
-    }
-
-    // トップページ（/）など既存のルーティングへ接続
-    if (url.pathname === "/") {
-      return handleHomePage(request, env);
-    }
-
-    void ctx;
-    return new Response("Not Found", { status: 404 });
-  },
-
-  async scheduled(event, env, ctx) {
-    void event;
-    ctx.waitUntil(runIngestion(env, "scheduled"));
-  },
-};
-
-// ===== ニュース提供元マスタ（ここに追加していく） =====
-  {
-    key: "ponosjp",
-    name: "ポノス公式HP",
-    url: "https://www.ponos.jp/news/",
-    description: "ポノス株式会社（にゃんこ大戦争の運営）公式サイトのニュース一覧を取得しています。",
-    filterPath: "/ponosjp",
-  },
-  {
-    key: "battlecatsclub",
-    name: "にゃんこポータル",
-    url: "https://battlecats.club/news/",
-    description: "にゃんこ大戦争公式サイト「にゃんこポータル」のニュース一覧を取得しています。",
-    filterPath: "/battlecatsclub",
-  },
-  {
-    key: "prtimes",
-    name: "PR TIMES（ポノス株式会社）",
-    url: "https://prtimes.jp/main/html/searchrlp/company_id/36495",
-    description: "プレスリリース配信サービス「PR TIMES」に配信されたポノス株式会社の公式リリースを取得しています。",
-    filterPath: "/prtimes",
-  },
-  {
-  key: "gamebizjp",
-  name: "gamebiz",
-  url: "https://gamebiz.jp/news/company/3559",
-  description: "ゲーム業界メディア「gamebiz」のにゃんこ大戦争・ポノス関連の記事を取得しています。",
-  filterPath: "/gamebizjp",
-  },
-  {
-    key: "4Gamernet",
-    name: "4Gamer.net",
-    url: "https://www.4gamer.net/games/193/G019360/",
-    description: "総合ゲーム情報サイト「4Gamer.net」のにゃんこ大戦争関連の記事を取得しています。",
-    filterPath: "/4Gamernet",
-  },
-];
-
 const SOURCE_LABEL_MAP = Object.fromEntries(
-  DATA_SOURCES.map((s) => [s.key, s.name.replace("（ポノス株式会社）", "")])
+  DATA_SOURCES.map((s) => [
+    s.key,
+    (s.name || s.label || s.key).replace("（ポノス株式会社）", ""),
+  ])
 );
 
 // ===== 表示優先度（先頭ほど優先：被った場合はこちらを残す） =====
 const SOURCE_PRIORITY = [
   "battlecatsclub", // にゃんこポータル
   "ponosjp",        // ポノス公式HP
-  "prtimes",        // PR TIMES
+  "prtimesjp",      // PR TIMES
   "gamebizjp",      // gamebiz
   "4Gamernet",      // 4Gamer.net
 ];
@@ -100,10 +24,10 @@ function getSourcePriority(source) {
 
 function normalizeTitle(title = "") {
   return title
-    .normalize("NFKC") // 全角・半角の統一
-    .replace(/[（(【\[〔〈《「『][^）)】\]〕〉》」』]*[）)】\]〕〉》」』]/g, " ") // 括弧とその中身を除去
-    .replace(/[!"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~、。・「」『』【】〔〕〈〉《》〜～！？…・]+$/g, "") // 末尾の記号・句読点・波線などを除去
-    .replace(/\s+/g, "") // すべての空白を除去して比較
+    .normalize("NFKC")
+    .replace(/[（(【\[〔〈《「『][^）)】\]〕〉》」』]*[）)】\]〕〉》」』]/g, " ")
+    .replace(/[!"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~、。・「」『』【】〔〕〈〉《》〜～！？…・]+$/g, "")
+    .replace(/\s+/g, "")
     .trim()
     .toLowerCase();
 }
@@ -124,7 +48,6 @@ function deduplicateLatestNews(items, limit = 10) {
 
   const merged = [];
   for (const group of groups.values()) {
-    // 優先度順 → 日付降順で代表記事を選ぶ
     group.sort((a, b) => {
       const pDiff = getSourcePriority(a.source) - getSourcePriority(b.source);
       if (pDiff !== 0) return pDiff;
@@ -144,7 +67,6 @@ function deduplicateLatestNews(items, limit = 10) {
   return merged.slice(0, limit);
 }
 
-// XMLとして壊れないように特殊文字をエスケープする
 function escapeXml(str = "") {
   return String(str)
     .replace(/&/g, "&amp;")
@@ -154,18 +76,14 @@ function escapeXml(str = "") {
     .replace(/'/g, "&apos;");
 }
 
-// D1のニュース行リストから全体RSS（RSS 2.0）のXMLを組み立てる
 function buildRssXml(items, options) {
   const { title, link, description, feedUrl } = options;
 
-  // 各記事を <item> 要素へ変換
   const itemsXml = (items || [])
     .map((item) => {
-      // YYYY-MM-DD を RSS標準の RFC 2822 形式（GMT）に変換
       const pubDate = item.date
         ? new Date(`${item.date}T00:00:00Z`).toUTCString()
         : "";
-      // 「最新」と同じく重複があれば「他」を添える
       const baseLabel = SOURCE_LABEL_MAP[item.source] || item.source || "";
       const sourceLabel = item.hasDuplicates ? `${baseLabel} 他` : baseLabel;
 
@@ -180,7 +98,6 @@ function buildRssXml(items, options) {
     })
     .join("");
 
-  // atom:link を入れておくとRSSリーダー側の自己参照チェックが通りやすい
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
@@ -194,17 +111,16 @@ function buildRssXml(items, options) {
 </rss>`;
 }
 
-  // ===== ページ表示 =====
+export default {
   async fetch(request, env, ctx) {
     try {
       const url = new URL(request.url);
       const path = url.pathname;
-      
+
       // ===== staging専用：手動取り込みトリガー =====
       if (path === "/__dev/ingest" && request.method === "POST") {
-        // 本番（main）側では無効化
         if (env.ENVIRONMENT === "production" || !env.SYNC_TOKEN) {
-          return new Response("Not found", { status: 404 });
+          return new Response("Not Found", { status: 404 });
         }
 
         const token = request.headers.get("x-sync-token");
@@ -212,39 +128,31 @@ function buildRssXml(items, options) {
           return new Response("Unauthorized", { status: 401 });
         }
 
-        ctx.waitUntil(collectNews(env));
-        return new Response("Queued", { status: 202 });
+        const result = await runIngestion(env, "manual");
+        return Response.json({ ok: true, ...result });
       }
-      
-      // ページ番号
-      const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10));
 
-      // 表示件数（10 / 30 / 100 のみ許可、デフォルト10）
+      const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10));
       const allowedLimits = [10, 30, 100];
       let perPage = parseInt(url.searchParams.get("limit") || "10", 10);
       if (!allowedLimits.includes(perPage)) {
         perPage = 10;
       }
       const offset = (page - 1) * perPage;
-      
-      // ファビコン要求の404ログを防ぐ（空レスポンスで即返す）
+
       if (path === "/favicon.ico") {
         return new Response(null, {
           status: 204,
           headers: { "Cache-Control": "public, max-age=86400" },
         });
       }
-      
-      // 全体RSSフィード配信（/feed.xml のみ・重複除去後に直近15件）
+
       if (path === "/feed.xml") {
-        // 重複除去後に15件そろうよう、少し多めに取得しておく
         const { results } = await env.DB.prepare(
           `SELECT title, link, date, source FROM news ORDER BY date DESC, id DESC LIMIT 50`
         ).all();
-      
-        // 「最新」と同じ優先度・タイトル正規化ルールで重複をまとめる
+
         const feedItems = deduplicateLatestNews(results || [], 15);
-      
         const origin = `${url.protocol}//${url.host}`;
         const xml = buildRssXml(feedItems, {
           title: "ポノス・にゃんこニュースまとめ",
@@ -252,39 +160,30 @@ function buildRssXml(items, options) {
           description: "にゃんこ大戦争関連ニュースのまとめフィード",
           feedUrl: `${origin}/feed.xml`,
         });
-      
+
         return new Response(xml, {
           headers: {
-            // RSSリーダーがフィードとして認識するMIMEタイプ
             "content-type": "application/rss+xml; charset=UTF-8",
-            // 5分キャッシュしてD1読み取り回数と負荷を抑える
             "cache-control": "public, max-age=300",
           },
         });
       }
 
-      // ----- ルーティング -----
-      let sourceFilter = null; // null = 全ソース
+      let sourceFilter = null;
       let pageTitle = "ポノス・にゃんこニュースまとめ";
       let isMainPage = false;
       let isProfilePage = false;
       let isSourcesPage = false;
+
+      const matchedSource = DATA_SOURCES.find((s) => s.filterPath === path);
 
       if (path === "/" || path === "") {
         isMainPage = true;
         sourceFilter = null;
       } else if (path === "/all") {
         sourceFilter = null;
-      } else if (path === "/ponosjp") {
-        sourceFilter = "ponosjp";
-      } else if (path === "/battlecatsclub") {
-        sourceFilter = "battlecatsclub";
-      } else if (path === "/prtimes") {
-        sourceFilter = "prtimes";
-      } else if (path === "/gamebizjp") {
-        sourceFilter = "gamebizjp";
-      } else if (path === "/4Gamernet") {
-        sourceFilter = "4Gamernet";
+      } else if (matchedSource) {
+        sourceFilter = matchedSource.key;
       } else if (path === "/sources") {
         isSourcesPage = true;
         pageTitle = "ニュース提供元一覧";
@@ -295,7 +194,6 @@ function buildRssXml(items, options) {
         return new Response("ページが見つかりません", { status: 404 });
       }
 
-      // 共通フッター
       const footerHtml = `
         <div class="footer">
           <a href="/sources">ニュース提供元一覧</a> ·
@@ -304,7 +202,6 @@ function buildRssXml(items, options) {
         </div>
       `;
 
-      // 共通ベーススタイル
       const baseStyle = `
         body {
           font-family: sans-serif;
@@ -354,13 +251,12 @@ function buildRssXml(items, options) {
         }
       `;
 
-      // ニュース提供元一覧ページ
       if (isSourcesPage) {
         const sourceCardsHtml = DATA_SOURCES.map(
           (src) => `
           <div class="source-card">
-            <div class="source-title">${src.name}</div>
-            <p class="source-desc">${src.description}</p>
+            <div class="source-title">${src.name || src.label || src.key}</div>
+            <p class="source-desc">${src.description || ""}</p>
             <div class="source-actions">
               <a href="${src.url}" target="_blank" rel="noopener">提供元サイトを開く ↗</a>
               ${src.filterPath ? `<a href="${src.filterPath}" class="sub-link">この提供元の記事を見る</a>` : ""}
@@ -416,10 +312,7 @@ function buildRssXml(items, options) {
       font-weight: normal;
     }
   </style>
-  
-  <!-- RSS自動検出用 -->
   <link rel="alternate" type="application/rss+xml" title="ポノス・にゃんこニュースまとめ" href="/feed.xml" />
-
 </head>
 <body>
   <h1>${pageTitle}</h1>
@@ -427,9 +320,7 @@ function buildRssXml(items, options) {
     <a href="/" style="color: #e67e22; text-decoration: none;">← ニュース一覧に戻る</a>
   </p>
   <p>本サイトで収集・掲載しているニュース提供元の一覧です（順次追加予定）。</p>
-
   ${sourceCardsHtml}
-
   ${footerHtml}
 </body>
 </html>`;
@@ -442,144 +333,130 @@ function buildRssXml(items, options) {
         });
       }
 
-      // プロフィールページの場合
       if (isProfilePage) {
         const profileHtml = `<!DOCTYPE html>
-      <html lang="ja">
-      <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>管理人プロフィール</title>
-        <style>
-          ${baseStyle}
-          .profile-card {
-            background: white;
-            padding: 28px 24px;
-            border-radius: 8px;
-            box-shadow: 0 1px 4px rgba(0,0,0,0.08);
-          }
-          .profile-name {
-            font-size: 1.4em;
-            font-weight: bold;
-            margin-bottom: 8px;
-          }
-          .profile-section {
-            margin-top: 24px;
-          }
-          .profile-section h2 {
-            font-size: 1.1em;
-            color: #e67e22;
-            margin-bottom: 8px;
-          }
-          .sns-links {
-            display: flex;
-            gap: 12px;
-            margin-top: 12px;
-          }
-          .sns-links a {
-            display: inline-block;
-            padding: 8px 16px;
-            background: #eee;
-            border-radius: 20px;
-            text-decoration: none;
-            color: #333;
-            font-size: 0.9em;
-          }
-          .sns-links a:hover {
-            background: #e67e22;
-            color: white;
-          }
-          .source-note-lead {
-            color: #666;
-            font-size: 0.92em;
-            margin-bottom: 14px;
-          }
-          .source-note-lead a {
-            color: #e67e22;
-            text-decoration: none;
-          }
-          .source-note-lead a:hover {
-            text-decoration: underline;
-          }
-          .source-notes {
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-          }
-          .source-note-item {
-            padding-left: 12px;
-            border-left: 3px solid #f0d5bc;
-          }
-          .source-note-item h3 {
-            margin: 0 0 4px;
-            font-size: 1em;
-            color: #2c3e50;
-          }
-          .source-note-item p {
-            margin: 0;
-            font-size: 0.93em;
-            color: #555;
-          }
-        </style>
-        
-        <!-- RSS自動検出用 --> 
-        <link rel="alternate" type="application/rss+xml" title="ポノス・にゃんこニュースまとめ" href="/feed.xml" />
-        
-      </head>
-      <body>
-        <h1>管理人プロフィール</h1>
-
-        <p style="margin-bottom: 24px;">
-          <a href="/" style="color: #e67e22; text-decoration: none;">← ニュース一覧に戻る</a>
-        </p>
-
-        <div class="profile-card">
-          <div class="profile-name">ガノ</div>
-          <p>主にツイッターでにゃんこ活動をしています。</p>
-
-            <div class="sns-links">
-              <a href="https://x.com/mugitesa" target="_blank" rel="noopener">X</a>
-              <a href="https://www.youtube.com/@ガノ-n7c" target="_blank" rel="noopener">YouTube</a>
-            </div>
-
-          <div class="profile-section">
-            <h2>ニュース提供元の選定理由</h2>
-            <p class="source-note-lead">
-              バイアスが入るので一覧ページではなくこちらに。
-            </p>
-
-            <div class="source-notes">
-              <div class="source-note-item">
-                <h3>ポノス公式HP</h3>
-                <p>当然</p>
-              </div>
-
-              <div class="source-note-item">
-                <h3>にゃんこポータル</h3>
-                <p>当然</p>
-              </div>
-
-              <div class="source-note-item">
-                <h3>PR TIMES（ポノス株式会社）</h3>
-                <p>ポノス公式とにゃんこポータルとほぼ被りそうだけど念のため</p>
-              </div>
-
-              <div class="source-note-item">
-                <h3>gamebiz</h3>
-                <p>ポノスへのインタビュー記事があるのが魅力</p>
-              </div>
-
-              <div class="source-note-item">
-                <h3>4Gamer.net</h3>
-                <p>セルラン記事ににゃんこが載ってると嬉しいので</p>
-              </div>
-            </div>
-          </div>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>管理人プロフィール</title>
+  <style>
+    ${baseStyle}
+    .profile-card {
+      background: white;
+      padding: 28px 24px;
+      border-radius: 8px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+    .profile-name {
+      font-size: 1.4em;
+      font-weight: bold;
+      margin-bottom: 8px;
+    }
+    .profile-section {
+      margin-top: 24px;
+    }
+    .profile-section h2 {
+      font-size: 1.1em;
+      color: #e67e22;
+      margin-bottom: 8px;
+    }
+    .sns-links {
+      display: flex;
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .sns-links a {
+      display: inline-block;
+      padding: 8px 16px;
+      background: #eee;
+      border-radius: 20px;
+      text-decoration: none;
+      color: #333;
+      font-size: 0.9em;
+    }
+    .sns-links a:hover {
+      background: #e67e22;
+      color: white;
+    }
+    .source-note-lead {
+      color: #666;
+      font-size: 0.92em;
+      margin-bottom: 14px;
+    }
+    .source-note-lead a {
+      color: #e67e22;
+      text-decoration: none;
+    }
+    .source-note-lead a:hover {
+      text-decoration: underline;
+    }
+    .source-notes {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .source-note-item {
+      padding-left: 12px;
+      border-left: 3px solid #f0d5bc;
+    }
+    .source-note-item h3 {
+      margin: 0 0 4px;
+      font-size: 1em;
+      color: #2c3e50;
+    }
+    .source-note-item p {
+      margin: 0;
+      font-size: 0.93em;
+      color: #555;
+    }
+  </style>
+  <link rel="alternate" type="application/rss+xml" title="ポノス・にゃんこニュースまとめ" href="/feed.xml" />
+</head>
+<body>
+  <h1>管理人プロフィール</h1>
+  <p style="margin-bottom: 24px;">
+    <a href="/" style="color: #e67e22; text-decoration: none;">← ニュース一覧に戻る</a>
+  </p>
+  <div class="profile-card">
+    <div class="profile-name">ガノ</div>
+    <p>主にツイッターでにゃんこ活動をしています。</p>
+    <div class="sns-links">
+      <a href="https://x.com/mugitesa" target="_blank" rel="noopener">X</a>
+      <a href="https://www.youtube.com/@ガノ-n7c" target="_blank" rel="noopener">YouTube</a>
+    </div>
+    <div class="profile-section">
+      <h2>ニュース提供元の選定理由</h2>
+      <p class="source-note-lead">
+        バイアスが入るので一覧ページではなくこちらに。
+      </p>
+      <div class="source-notes">
+        <div class="source-note-item">
+          <h3>ポノス公式HP</h3>
+          <p>当然</p>
         </div>
-
-        ${footerHtml}
-      </body>
-      </html>`;
+        <div class="source-note-item">
+          <h3>にゃんこポータル</h3>
+          <p>当然</p>
+        </div>
+        <div class="source-note-item">
+          <h3>PR TIMES（ポノス株式会社）</h3>
+          <p>ポノス公式とにゃんこポータルとほぼ被りそうだけど念のため</p>
+        </div>
+        <div class="source-note-item">
+          <h3>gamebiz</h3>
+          <p>ポノスへのインタビュー記事があるのが魅力</p>
+        </div>
+        <div class="source-note-item">
+          <h3>4Gamer.net</h3>
+          <p>セルラン記事ににゃんこが載ってると嬉しいので</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  ${footerHtml}
+</body>
+</html>`;
 
         return new Response(profileHtml, {
           headers: {
@@ -589,11 +466,9 @@ function buildRssXml(items, options) {
         });
       }
 
-      // ----- データ取得 -----
       let query, countQuery, binds = [], countBinds = [];
 
       if (isMainPage) {
-        // 重複除去後に10件揃うよう余裕を持って取得
         query = `
           SELECT title, link, date, source
           FROM news
@@ -624,7 +499,6 @@ function buildRssXml(items, options) {
 
       const { results } = await env.DB.prepare(query).bind(...binds).all();
 
-      // 総件数（ページネーション用）
       let total = 0;
       let totalPages = 1;
       if (!isMainPage) {
@@ -633,7 +507,6 @@ function buildRssXml(items, options) {
         totalPages = Math.ceil(total / perPage) || 1;
       }
 
-      // ----- ニュースHTML -----
       let newsHtml = "";
       if (!results || results.length === 0) {
         newsHtml = "<p>ニュースを取得できませんでした。</p>";
@@ -667,7 +540,6 @@ function buildRssXml(items, options) {
         });
       }
 
-      // ----- 「もっと見る」ボタン（トップのみ） -----
       let moreButtonHtml = "";
       if (isMainPage) {
         moreButtonHtml = `
@@ -677,7 +549,6 @@ function buildRssXml(items, options) {
         `;
       }
 
-      // ----- 表示件数切り替えボタン（トップ以外） -----
       let limitButtonsHtml = "";
       if (!isMainPage) {
         limitButtonsHtml = `
@@ -690,7 +561,6 @@ function buildRssXml(items, options) {
         `;
       }
 
-      // ----- ページネーション -----
       let paginationHtml = "";
       if (!isMainPage && totalPages > 1) {
         const limitParam = `&limit=${perPage}`;
@@ -722,24 +592,21 @@ function buildRssXml(items, options) {
           <div class="pagination">
             ${page > 1 ? `<a href="?page=1${limitParam}">最初へ</a>` : `<span class="disabled">最初へ</span>`}
             ${page > 1 ? `<a href="?page=${page - 1}${limitParam}">← 前へ</a>` : `<span class="disabled">← 前へ</span>`}
-
             <div class="page-numbers">
               ${paginationLinks}
             </div>
-
             ${page < totalPages ? `<a href="?page=${page + 1}${limitParam}">次へ →</a>` : `<span class="disabled">次へ →</span>`}
             ${page < totalPages ? `<a href="?page=${totalPages}${limitParam}">最後へ</a>` : `<span class="disabled">最後へ</span>`}
           </div>
         `;
       }
 
-      // ----- ナビゲーション -----
       const navHtml = `
         <nav class="nav">
           <a href="/" class="${path === "/" ? "active" : ""}">最新</a>
           <a href="/ponosjp" class="${path === "/ponosjp" ? "active" : ""}">ポノス公式</a>
           <a href="/battlecatsclub" class="${path === "/battlecatsclub" ? "active" : ""}">にゃんこポータル</a>
-          <a href="/prtimes" class="${path === "/prtimes" ? "active" : ""}">PR TIMES</a>
+          <a href="/prtimesjp" class="${path === "/prtimesjp" ? "active" : ""}">PR TIMES</a>
           <a href="/gamebizjp" class="${path === "/gamebizjp" ? "active" : ""}">gamebiz</a>
           <a href="/4Gamernet" class="${path === "/4Gamernet" ? "active" : ""}">4Gamer</a>
           <a href="/all" class="${path === "/all" ? "active" : ""}">すべて</a>
@@ -861,24 +728,16 @@ function buildRssXml(items, options) {
       vertical-align: middle;
     }
   </style>
-
-   <!-- RSS自動検出用 --> 
-   <link rel="alternate" type="application/rss+xml" title="ポノス・にゃんこニュースまとめ" href="/feed.xml" />
-  
+  <link rel="alternate" type="application/rss+xml" title="ポノス・にゃんこニュースまとめ" href="/feed.xml" />
 </head>
 <body>
   <h1>${pageTitle}</h1>
   <p>にゃんこ大戦争の非公式ファンサイトです。<br>ポノス公式や各種ニュースサイトを自動でまとめています。</p>
-
   ${navHtml}
-
   ${limitButtonsHtml}
-
   ${newsHtml}
-
   ${moreButtonHtml}
   ${paginationHtml}
-
   ${footerHtml}
 </body>
 </html>`;
@@ -894,8 +753,8 @@ function buildRssXml(items, options) {
     }
   },
 
-  // ===== Cron で収集のみ実行 =====
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(collectNews(env));
+    void event;
+    ctx.waitUntil(runIngestion(env, "scheduled"));
   },
 };
