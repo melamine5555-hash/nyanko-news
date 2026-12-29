@@ -949,8 +949,10 @@ async function collectNews(env) {
         Accept: "application/rss+xml, application/xml, text/xml, */*",
       },
     });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
     const xmlText = await response.text();
-    console.log("ponosjp debug:", response.status, xmlText.slice(0, 200));
 
     const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
     const candidates = [];
