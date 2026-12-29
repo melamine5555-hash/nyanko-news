@@ -859,7 +859,7 @@ export default {
 };
 
 // ==============================
-// 収集処理（PR TIMES + 公式 + にゃんこポータル）
+// 収集処理
 // ==============================
 async function collectNews(env) {
   let prCount = 0;
@@ -873,26 +873,67 @@ async function collectNews(env) {
     const xmlText = await response.text();
 
     const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
+    const candidates = [];
     let match;
 
     while ((match = itemRegex.exec(xmlText)) !== null) {
       const itemContent = match[1];
       const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
       const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
-      const dateMatch = itemContent.match(/<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i);
+      const dateMatch =
+        itemContent.match(/<date[^>]*>([\s\S]*?)<\/date>/i) ||
+        itemContent.match(/<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i);
 
       if (titleMatch && linkMatch) {
         const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
-        const link = linkMatch[1].trim();
+        const link = linkMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
         const date = dateMatch ? dateMatch[1].trim().slice(0, 10) : "";
 
-        await env.DB.prepare(
-          `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
-        )
-          .bind(title, link, date, "prtimes")
-          .run();
+        if (title && link) {
+          candidates.push({ title, link, date });
+        }
+      }
+    }
 
-        prCount++;
+    // 同一フィード内の重複リンクを除外
+    const uniqueByLink = new Map();
+    for (const item of candidates) {
+      if (!uniqueByLink.has(item.link)) {
+        uniqueByLink.set(item.link, item);
+      }
+    }
+    const uniqueItems = Array.from(uniqueByLink.values());
+
+    // 既存 link をチャンク単位で一括照合（SQLite のバインド数上限対策）
+    const existingLinks = new Set();
+    const chunkSize = 50;
+    for (let i = 0; i < uniqueItems.length; i += chunkSize) {
+      const chunk = uniqueItems.slice(i, i + chunkSize).map((x) => x.link);
+      const placeholders = chunk.map(() => "?").join(", ");
+      const { results } = await env.DB.prepare(
+        `SELECT link FROM news WHERE link IN (${placeholders})`
+      )
+        .bind(...chunk)
+        .all();
+
+      for (const row of results || []) {
+        if (row?.link) existingLinks.add(row.link);
+      }
+    }
+
+    const newItems = uniqueItems.filter((item) => !existingLinks.has(item.link));
+
+    // 新規分のみバッチ INSERT
+    for (let i = 0; i < newItems.length; i += chunkSize) {
+      const chunk = newItems.slice(i, i + chunkSize);
+      const statements = chunk.map((item) =>
+        env.DB.prepare(
+          `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
+        ).bind(item.title, item.link, item.date, "prtimes")
+      );
+      const batchResults = await env.DB.batch(statements);
+      for (const res of batchResults || []) {
+        prCount += res?.meta?.changes ?? 0;
       }
     }
   } catch (e) {
