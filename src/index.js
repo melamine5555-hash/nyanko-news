@@ -943,8 +943,14 @@ async function collectNews(env) {
   // ----- 2. ポノス公式 HP (ponosjp) -----
   try {
     const rssUrl = "https://www.ponos.jp/feed/";
-    const response = await fetch(rssUrl);
+    const response = await fetch(rssUrl, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (compatible; nyanko-news-bot/1.0)",
+        Accept: "application/rss+xml, application/xml, text/xml, */*",
+      },
+    });
     const xmlText = await response.text();
+    console.log("ponosjp debug:", response.status, xmlText.slice(0, 200));
 
     const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
     const candidates = [];
@@ -1015,7 +1021,7 @@ async function collectNews(env) {
       }
     }
   } catch (e) {
-    console.error("ponosjp fetch error:", e);
+    console.error("ponosjp fetch error:", e?.message || e);
   }
 
   // ----- 3. にゃんこポータル (battlecatsclub) -----
