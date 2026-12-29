@@ -447,6 +447,37 @@ export default {
             background: #e67e22;
             color: white;
           }
+          .source-note-lead {
+            color: #666;
+            font-size: 0.92em;
+            margin-bottom: 14px;
+          }
+          .source-note-lead a {
+            color: #e67e22;
+            text-decoration: none;
+          }
+          .source-note-lead a:hover {
+            text-decoration: underline;
+          }
+          .source-notes {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+          }
+          .source-note-item {
+            padding-left: 12px;
+            border-left: 3px solid #f0d5bc;
+          }
+          .source-note-item h3 {
+            margin: 0 0 4px;
+            font-size: 1em;
+            color: #2c3e50;
+          }
+          .source-note-item p {
+            margin: 0;
+            font-size: 0.93em;
+            color: #555;
+          }
         </style>
         
         <!-- RSS自動検出用 --> 
@@ -469,6 +500,40 @@ export default {
             <div class="sns-links">
               <a href="https://x.com/mugitesa" target="_blank" rel="noopener">X</a>
               <a href="https://www.youtube.com/@ガノ-n7c" target="_blank" rel="noopener">YouTube</a>
+            </div>
+          </div>
+
+          <div class="profile-section">
+            <h2>ニュース提供元の選定理由</h2>
+            <p class="source-note-lead">
+              バイアスが入るので一覧ページではなくこちらに。
+            </p>
+
+            <div class="source-notes">
+              <div class="source-note-item">
+                <h3>ポノス公式HP</h3>
+                <p>当然</p>
+              </div>
+
+              <div class="source-note-item">
+                <h3>にゃんこポータル</h3>
+                <p>当然</p>
+              </div>
+
+              <div class="source-note-item">
+                <h3>PR TIMES（ポノス株式会社）</h3>
+                <p>ポノス公式とにゃんこポータルとほぼ被りそうだけど念のため。</p>
+              </div>
+
+              <div class="source-note-item">
+                <h3>gamebiz</h3>
+                <p>ポノスへのインタビュー記事があるのが魅力。</p>
+              </div>
+
+              <div class="source-note-item">
+                <h3>4Gamer.net</h3>
+                <p>セルラン分析が売り。</p>
+              </div>
             </div>
           </div>
         </div>
