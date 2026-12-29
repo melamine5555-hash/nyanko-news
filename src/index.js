@@ -1011,7 +1011,7 @@ async function collectNews(env) {
       );
       const batchResults = await env.DB.batch(statements);
       for (const res of batchResults || []) {
-        ponosCount += res?.meta?.changes ?? 0;
+        ponosjpCount += res?.meta?.changes ?? 0;
       }
     }
   } catch (e) {
@@ -1262,18 +1262,35 @@ async function collectNews(env) {
 
       let match;
       while ((match = itemRegex.exec(xmlText)) !== null) {
+        const itemTag = match[0];
         const itemContent = match[1];
+
+        const aboutMatch = itemTag.match(/\srdf:about=["']([^"']+)["']/i);
         const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
         const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
         const dateMatch =
           itemContent.match(/<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i) ||
           itemContent.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i);
 
-        if (!titleMatch || !linkMatch) continue;
+        const title = titleMatch
+          ? titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim()
+          : "";
+        const rawLink = (
+          (linkMatch && linkMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim()) ||
+          (aboutMatch && aboutMatch[1].trim()) ||
+          ""
+        );
+        if (!title || !rawLink) continue;
 
-        const title = titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
-        const link = linkMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim();
-        if (!title || !link) continue;
+        let link = "";
+        try {
+          const parsed = new URL(rawLink, rssUrl);
+          if (parsed.protocol !== "https:" && parsed.protocol !== "http:") continue;
+          if (parsed.hostname === "www.4gamer.net" && parsed.pathname === "/") continue;
+          link = parsed.toString();
+        } catch {
+          continue;
+        }
 
         let date = "";
         if (dateMatch) {
