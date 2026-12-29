@@ -175,7 +175,8 @@ function buildRssXml(items, options) {
       <title>${escapeXml(item.title)}</title>
       <link>${escapeXml(item.link)}</link>
       <guid isPermaLink="true">${escapeXml(item.link)}</guid>
-      ${pubDate ? `<pubDate>${pubDate}</pubDate>` : ""} ${sourceLabel ? `<category>${escapeXml(sourceLabel)}</category>` : ""}
+      ${pubDate ? `<pubDate>${pubDate}</pubDate>` : ""}
+      ${sourceLabel ? `<category>${escapeXml(sourceLabel)}</category>` : ""}
     </item>`;
     })
     .join("");
@@ -607,3 +608,586 @@ export default {
         const displayItems = isMainPage
           ? deduplicateLatestNews(results, 10)
           : results;
+
+        displayItems.forEach((item) => {
+          const baseLabel = SOURCE_LABEL_MAP[item.source] || item.source || "不明";
+          const sourceLabel =
+            isMainPage && item.hasDuplicates ? `${baseLabel} 他` : baseLabel;
+
+          // 直近7日以内の記事に NEW! バッジを表示
+          let isNew = false;
+          if (item.date) {
+            const itemDate = new Date(item.date);
+            const now = new Date();
+            const diffDays = (now - itemDate) / (1000 * 60 * 60 * 24);
+            isNew = diffDays <= 7 && diffDays >= 0;
+          }
+
+          newsHtml += `
+            <div class="news-item">
+              <div class="date">
+                ${item.date || ""} · ${sourceLabel}
+                ${isNew ? `<span class="new-mark">NEW!</span>` : ""}
+              </div>
+              <a href="${item.link}" target="_blank" rel="noopener">${item.title}</a>
+            </div>
+          `;
+        });
+      }
+
+      let moreButtonHtml = "";
+      if (isMainPage) {
+        moreButtonHtml = `
+          <div class="more-button">
+            <a href="/all">もっと見る</a>
+          </div>
+        `;
+      }
+
+      let limitButtonsHtml = "";
+      if (!isMainPage) {
+        limitButtonsHtml = `
+          <div class="limit-buttons">
+            表示件数：
+            <a href="?limit=10" class="${perPage === 10 ? "active" : ""}">10件</a>
+            <a href="?limit=30" class="${perPage === 30 ? "active" : ""}">30件</a>
+            <a href="?limit=100" class="${perPage === 100 ? "active" : ""}">100件</a>
+          </div>
+        `;
+      }
+
+      let paginationHtml = "";
+      if (!isMainPage && totalPages > 1) {
+        const limitParam = `&limit=${perPage}`;
+        const pages = [];
+        const delta = 2;
+
+        for (let i = 1; i <= totalPages; i++) {
+          if (i === 1 || i === totalPages || (i >= page - delta && i <= page + delta)) {
+            pages.push(i);
+          }
+        }
+
+        let paginationLinks = "";
+        let prevPage = 0;
+
+        pages.forEach((p) => {
+          if (prevPage && p - prevPage > 1) {
+            paginationLinks += `<span class="ellipsis">…</span>`;
+          }
+          if (p === page) {
+            paginationLinks += `<span class="current">${p}</span>`;
+          } else {
+            paginationLinks += `<a href="?page=${p}${limitParam}">${p}</a>`;
+          }
+          prevPage = p;
+        });
+
+        paginationHtml = `
+          <div class="pagination">
+            ${page > 1 ? `<a href="?page=1${limitParam}">最初へ</a>` : `<span class="disabled">最初へ</span>`}
+            ${page > 1 ? `<a href="?page=${page - 1}${limitParam}">← 前へ</a>` : `<span class="disabled">← 前へ</span>`}
+            <div class="page-numbers">
+              ${paginationLinks}
+            </div>
+            ${page < totalPages ? `<a href="?page=${page + 1}${limitParam}">次へ →</a>` : `<span class="disabled">次へ →</span>`}
+            ${page < totalPages ? `<a href="?page=${totalPages}${limitParam}">最後へ</a>` : `<span class="disabled">最後へ</span>`}
+          </div>
+        `;
+      }
+
+      // DATA_SOURCES の filterPath からソース別ナビリンクを自動生成
+      const sourceNavLinks = DATA_SOURCES.filter((s) => s.filterPath)
+        .map(
+          (src) =>
+            `<a href="${src.filterPath}" class="${path === src.filterPath ? "active" : ""}">${src.navLabel || src.shortName || src.name}</a>`
+        )
+        .join("\n          ");
+
+      const navHtml = `
+        <nav class="nav">
+          <a href="/" class="${path === "/" ? "active" : ""}">最新</a>
+          ${sourceNavLinks}
+          <a href="/all" class="${path === "/all" ? "active" : ""}">すべて</a>
+        </nav>
+      `;
+
+      const html = `<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${pageTitle}</title>
+  <style>
+    ${baseStyle}
+    .limit-buttons {
+      margin-bottom: 20px;
+      font-size: 0.9em;
+      color: #666;
+    }
+    .limit-buttons a {
+      display: inline-block;
+      padding: 4px 12px;
+      margin-left: 6px;
+      background: #eee;
+      border-radius: 12px;
+      text-decoration: none;
+      color: #555;
+    }
+    .limit-buttons a.active {
+      background: #e67e22;
+      color: white;
+    }
+    .news-item {
+      background: white;
+      padding: 16px 20px;
+      margin-bottom: 12px;
+      border-radius: 8px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+    .news-item a {
+      color: #2c3e50;
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .news-item a:hover {
+      color: #e67e22;
+      text-decoration: underline;
+    }
+    .date {
+      color: #888;
+      font-size: 0.85em;
+      margin-bottom: 4px;
+    }
+    .more-button {
+      text-align: center;
+      margin: 30px 0;
+    }
+    .more-button a {
+      display: inline-block;
+      padding: 12px 32px;
+      background: #e67e22;
+      color: white;
+      text-decoration: none;
+      border-radius: 8px;
+      font-weight: bold;
+    }
+    .more-button a:hover {
+      background: #d35400;
+    }
+    .pagination {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+      margin: 30px 0;
+      flex-wrap: wrap;
+    }
+    .pagination a {
+      color: #e67e22;
+      text-decoration: none;
+      font-weight: bold;
+      padding: 4px 8px;
+    }
+    .pagination a:hover {
+      text-decoration: underline;
+    }
+    .pagination .disabled {
+      color: #ccc;
+      padding: 4px 8px;
+    }
+    .page-numbers {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .page-numbers a,
+    .page-numbers .current {
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+    .page-numbers .current {
+      background: #e67e22;
+      color: white;
+      font-weight: bold;
+    }
+    .page-numbers .ellipsis {
+      color: #999;
+      padding: 0 4px;
+    }
+    .new-mark {
+      display: inline-block;
+      background: #e74c3c;
+      color: white;
+      font-size: 0.75em;
+      font-weight: bold;
+      padding: 2px 6px;
+      border-radius: 4px;
+      margin-left: 8px;
+      vertical-align: middle;
+    }
+  </style>
+  <link rel="alternate" type="application/rss+xml" title="ポノス・にゃんこニュースまとめ" href="/feed.xml" />
+</head>
+<body>
+  <h1>${pageTitle}</h1>
+  <p>にゃんこ大戦争の非公式ファンサイトです。<br>ポノス公式や各種ニュースサイトを自動でまとめています。</p>
+  ${navHtml}
+  ${limitButtonsHtml}
+  ${newsHtml}
+  ${moreButtonHtml}
+  ${paginationHtml}
+  ${footerHtml}
+</body>
+</html>`;
+
+      return new Response(html, {
+        headers: {
+          "content-type": "text/html;charset=UTF-8",
+          "Cache-Control": "public, max-age=300",
+        },
+      });
+    } catch (err) {
+      return new Response("エラーが発生しました: " + err.message, { status: 500 });
+    }
+  },
+
+  // Cron Trigger エントリポイント（waitUntil でレスポンス/完了待ちを保証）
+  async scheduled(event, env, ctx) {
+    void event;
+    ctx.waitUntil(collectNews(env, "scheduled"));
+  },
+};
+
+// ============================================================================
+// 収集処理（共通ヘルパー群）
+// ============================================================================
+
+// CDATA ラッパーを除去して前後空白を削る
+function stripCdata(text = "") {
+  return text.replace(/<!\[CDATA\[|\]\]>/g, "").trim();
+}
+
+// 方針: 日付のみ（YYYY-MM-DD）の文字列はJST基準の日付としてそのまま扱い、
+// タイムゾーン付きや日時文字列は JST(+9h) へ変換する。
+function toJstDateString(rawDate = "") {
+  const cleaned = stripCdata(rawDate);
+  if (!cleaned) return "";
+
+  const isoMatch = cleaned.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (isoMatch && !cleaned.includes("T") && !cleaned.includes("+") && !cleaned.endsWith("Z")) {
+    return isoMatch[1];
+  }
+
+  const parsed = new Date(cleaned);
+  if (!Number.isNaN(parsed.getTime())) {
+    return new Date(parsed.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  }
+  return cleaned.slice(0, 10);
+}
+
+// HTTP取得＋ステータス検証の共通ラッパ（サイレント空振り防止）
+async function fetchTextWithCheck(url, headers = DEFAULT_HEADERS) {
+  const response = await fetch(url, { headers });
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response.text();
+}
+
+/**
+ * RSS 2.0 / RDF 1.0 XML から <item> 候補を抽出する（正規表現ベース）。
+ * - allowRdfAbout: <link> が空の RDF 向けに rdf:about をフォールバック採用する
+ * - excludeRoot4Gamer: 4Gamer のトップページ直リンクを除外する
+ */
+function parseRssOrRdfItems(xmlText, baseUrl, { allowRdfAbout = false, excludeRoot4Gamer = false } = {}) {
+  const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
+  const candidates = [];
+  let match;
+
+  while ((match = itemRegex.exec(xmlText)) !== null) {
+    const itemTag = match[0];
+    const itemContent = match[1];
+
+    const aboutMatch = allowRdfAbout ? itemTag.match(/\srdf:about=["']([^"']+)["']/i) : null;
+    const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
+    const dateMatch =
+      itemContent.match(/<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i) ||
+      itemContent.match(/<date[^>]*>([\s\S]*?)<\/date>/i) ||
+      itemContent.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i);
+
+    const title = titleMatch ? stripCdata(titleMatch[1]) : "";
+    const rawLink =
+      (linkMatch && stripCdata(linkMatch[1])) ||
+      (aboutMatch && aboutMatch[1].trim()) ||
+      "";
+    if (!title || !rawLink) continue;
+
+    let link = "";
+    try {
+      const parsed = new URL(rawLink, baseUrl);
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") continue;
+      if (excludeRoot4Gamer && parsed.hostname === "www.4gamer.net" && parsed.pathname === "/") {
+        continue;
+      }
+      link = parsed.toString();
+    } catch {
+      continue;
+    }
+
+    const date = dateMatch ? toJstDateString(dateMatch[1]) : "";
+    candidates.push({ title, link, date });
+  }
+
+  return candidates;
+}
+
+// 既存 link をチャンク単位で IN 照合し、Set で返す
+async function findExistingLinks(env, links, chunkSize = 50) {
+  const existing = new Set();
+  const uniqueLinks = Array.from(new Set((links || []).filter(Boolean)));
+
+  for (let i = 0; i < uniqueLinks.length; i += chunkSize) {
+    const chunk = uniqueLinks.slice(i, i + chunkSize);
+    const placeholders = chunk.map(() => "?").join(", ");
+    const { results } = await env.DB.prepare(
+      `SELECT link FROM news WHERE link IN (${placeholders})`
+    )
+      .bind(...chunk)
+      .all();
+
+    for (const row of results || []) {
+      if (row?.link) existing.add(row.link);
+    }
+  }
+  return existing;
+}
+
+/**
+ * ニュースを重複整理してバッチ INSERT する。
+ * skipExistingCheck: loader 側で既に既存 link を除外済みのとき true にする（二重照合の回避）。
+ */
+async function insertNewsBatch(env, source, items, { chunkSize = 50, skipExistingCheck = false } = {}) {
+  const uniqueByLink = new Map();
+  for (const item of items || []) {
+    if (item?.link && !uniqueByLink.has(item.link)) {
+      uniqueByLink.set(item.link, item);
+    }
+  }
+  const uniqueItems = Array.from(uniqueByLink.values());
+  if (uniqueItems.length === 0) return { fetchedCount: 0, insertedCount: 0 };
+
+  let newItems = uniqueItems;
+  if (!skipExistingCheck) {
+    const existingLinks = await findExistingLinks(
+      env,
+      uniqueItems.map((x) => x.link),
+      chunkSize
+    );
+    newItems = uniqueItems.filter((item) => !existingLinks.has(item.link));
+  }
+
+  let insertedCount = 0;
+  for (let i = 0; i < newItems.length; i += chunkSize) {
+    const chunk = newItems.slice(i, i + chunkSize);
+    const statements = chunk.map((item) =>
+      env.DB.prepare(
+        `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
+      ).bind(item.title, item.link, item.date, source)
+    );
+    const batchResults = await env.DB.batch(statements);
+    for (const res of batchResults || []) {
+      insertedCount += res?.meta?.changes ?? 0;
+    }
+  }
+
+  return { fetchedCount: uniqueItems.length, insertedCount };
+}
+
+// ingest_runs へ実行履歴を記録する。記録失敗時も収集本体は止めない。
+async function recordIngestRun(env, entry) {
+  if (!env?.DB) return;
+  try {
+    await env.DB.prepare(
+      `INSERT INTO ingest_runs
+        (run_at, trigger_type, source, fetched_count, inserted_count, status, error_message)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    )
+      .bind(
+        entry.runAt,
+        entry.triggerType,
+        entry.source,
+        entry.fetchedCount,
+        entry.insertedCount,
+        entry.status,
+        entry.errorMessage
+      )
+      .run();
+  } catch (err) {
+    console.error("ingest_runs log error:", err?.message || err);
+  }
+}
+
+// 1ソース分の取得・保存・履歴記録をまとめて実行するラッパ
+async function runSourceIngest(env, runAt, triggerType, sourceKey, loader, insertOptions = {}) {
+  try {
+    const items = await loader();
+    const { fetchedCount, insertedCount } = await insertNewsBatch(env, sourceKey, items, insertOptions);
+    await recordIngestRun(env, {
+      runAt,
+      triggerType,
+      source: sourceKey,
+      fetchedCount,
+      insertedCount,
+      status: "ok",
+      errorMessage: null,
+    });
+    return insertedCount;
+  } catch (err) {
+    const message = String(err?.message || err);
+    console.error(`${sourceKey} fetch error:`, message);
+    await recordIngestRun(env, {
+      runAt,
+      triggerType,
+      source: sourceKey,
+      fetchedCount: 0,
+      insertedCount: 0,
+      status: "error",
+      errorMessage: message.slice(0, 500),
+    });
+    return 0;
+  }
+}
+
+// gamebiz 記事HTMLから企業・タグ領域を抜き出す（誤検知を減らすためのスコープ限定）
+function extractGamebizScopeHtml(html) {
+  const scopePatterns = [
+    /<div[^>]*class=["'][^"']*article__companies[^"']*["'][^>]*>[\s\S]*?(?:<\/article>|<\/main>|<section|<footer|$)/i,
+    /<(?:div|ul|section)[^>]*class=["'][^"']*(?:article__tags|tag-list|tags-list|entry-tags)[^"']*["'][^>]*>[\s\S]*?<\/(?:div|ul|section)>/i,
+  ];
+
+  const scopes = [];
+  for (const pattern of scopePatterns) {
+    const m = html.match(pattern);
+    if (m?.[0]) scopes.push(m[0]);
+  }
+
+  const articleMatch = html.match(/<article[^>]*>([\s\S]*?)<\/article>/i);
+  if (articleMatch?.[1]) {
+    const linkMatches = articleMatch[1].match(
+      /<a[^>]*href=["'][^"']*(?:\/companies\/\d+|\/news\/tag\/\d+)[^"']*["'][^>]*>[\s\S]*?<\/a>/gi
+    );
+    if (linkMatches?.length) {
+      scopes.push(linkMatches.join(" "));
+    }
+  }
+
+  return scopes.join("\n");
+}
+
+// 全ソースの巡回エントリ
+async function collectNews(env, triggerType = "scheduled") {
+  const runAt = new Date().toISOString();
+
+  // PR TIMES (company_id=36495 RDF)
+  const prCount = await runSourceIngest(env, runAt, triggerType, "prtimescom", async () => {
+    const xmlText = await fetchTextWithCheck("https://prtimes.com/companyrdf.php?company_id=36495");
+    return parseRssOrRdfItems(xmlText, "https://prtimes.com/", { allowRdfAbout: true });
+  });
+
+  // ポノス公式HP
+  const ponosjpCount = await runSourceIngest(env, runAt, triggerType, "ponosjp", async () => {
+    const xmlText = await fetchTextWithCheck("https://www.ponos.jp/feed/");
+    return parseRssOrRdfItems(xmlText, "https://www.ponos.jp/");
+  });
+
+  // にゃんこポータル
+  const battlecatsCount = await runSourceIngest(env, runAt, triggerType, "battlecatsclub", async () => {
+    const xmlText = await fetchTextWithCheck("https://battlecats.club/news/feed/");
+    return parseRssOrRdfItems(xmlText, "https://battlecats.club/");
+  });
+
+  // gamebiz: 既知リンクを先に除外してから本文fetchし、企業/タグ一致分だけ保存
+  const gamebizjpCount = await runSourceIngest(
+    env,
+    runAt,
+    triggerType,
+    "gamebizjp",
+    async () => {
+      const markers = ["/companies/3559", "/news/tag/2097"];
+      const xmlText = await fetchTextWithCheck("https://gamebiz.jp/feed.rss");
+      const candidates = parseRssOrRdfItems(xmlText, "https://gamebiz.jp/").slice(0, 20);
+
+      const uniqueByLink = new Map();
+      for (const item of candidates) {
+        if (!uniqueByLink.has(item.link)) uniqueByLink.set(item.link, item);
+      }
+      const uniqueCandidates = Array.from(uniqueByLink.values());
+
+      const existingLinks = await findExistingLinks(
+        env,
+        uniqueCandidates.map((x) => x.link)
+      );
+      const uncheckedItems = uniqueCandidates.filter((item) => !existingLinks.has(item.link));
+
+      const matchedItems = [];
+      const fetchConcurrency = 5;
+      for (let i = 0; i < uncheckedItems.length; i += fetchConcurrency) {
+        const batch = uncheckedItems.slice(i, i + fetchConcurrency);
+        const results = await Promise.all(
+          batch.map(async (item) => {
+            try {
+              const html = await fetchTextWithCheck(item.link);
+              const scopeHtml = extractGamebizScopeHtml(html);
+              const targetText = scopeHtml || html;
+              if (!markers.some((marker) => targetText.includes(marker))) return null;
+
+              const pubMatch = html.match(
+                /class=["'][^"']*article__published-at[^"']*["'][^>]*>[\s\S]*?(20\d{2})[.\-/](\d{1,2})[.\-/](\d{1,2})/i
+              );
+              const date = pubMatch
+                ? `${pubMatch[1]}-${pubMatch[2].padStart(2, "0")}-${pubMatch[3].padStart(2, "0")}`
+                : item.date;
+
+              return { title: item.title, link: item.link, date };
+            } catch (err) {
+              console.error("gamebizjp article fetch error:", item.link, err?.message || err);
+              return null;
+            }
+          })
+        );
+
+        for (const row of results) {
+          if (row) matchedItems.push(row);
+        }
+      }
+
+      return matchedItems;
+    },
+    { skipExistingCheck: true }
+  );
+
+  // 4Gamer.net（対象2フィードを結合して取得）
+  const fourGamerCount = await runSourceIngest(env, runAt, triggerType, "4gamernet", async () => {
+    const rssUrls = [
+      "https://www.4gamer.net/games/193/G019360/contents.xml",
+      "https://www.4gamer.net/games/202/G020293/contents.xml",
+    ];
+    const allItems = [];
+    for (const rssUrl of rssUrls) {
+      const xmlText = await fetchTextWithCheck(rssUrl);
+      allItems.push(
+        ...parseRssOrRdfItems(xmlText, rssUrl, {
+          allowRdfAbout: true,
+          excludeRoot4Gamer: true,
+        })
+      );
+    }
+    return allItems;
+  });
+
+  console.log(
+    `Collected: PR TIMES=${prCount}, ponosjp=${ponosjpCount}, battlecatsclub=${battlecatsCount}, gamebizjp=${gamebizjpCount}, 4gamernet=${fourGamerCount}`
+  );
+}
