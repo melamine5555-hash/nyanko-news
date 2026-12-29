@@ -15,11 +15,11 @@ const DATA_SOURCES = [
     filterPath: "/battlecatsclub",
   },
   {
-    key: "prtimes",
+    key: "prtimescom",
     name: "PR TIMES（ポノス株式会社）",
-    url: "https://prtimes.jp/main/html/searchrlp/company_id/36495",
+    url: "https://prtimes.com/main/html/searchrlp/company_id/36495",
     description: "プレスリリース配信サービス「PR TIMES」に配信されたポノス株式会社の公式リリースを取得しています。",
-    filterPath: "/prtimes",
+    filterPath: "/prtimescom",
   },
   {
   key: "gamebizjp",
@@ -29,11 +29,11 @@ const DATA_SOURCES = [
   filterPath: "/gamebizjp",
   },
   {
-    key: "4Gamernet",
+    key: "4gamernet",
     name: "4Gamer.net",
     url: "https://www.4gamer.net/games/193/G019360/",
     description: "総合ゲーム情報サイト「4Gamer.net」のにゃんこ大戦争関連の記事を取得しています。",
-    filterPath: "/4Gamernet",
+    filterPath: "/4gamernet",
   },
 ];
 
@@ -45,9 +45,9 @@ const SOURCE_LABEL_MAP = Object.fromEntries(
 const SOURCE_PRIORITY = [
   "battlecatsclub", // にゃんこポータル
   "ponosjp",        // ポノス公式HP
-  "prtimes",        // PR TIMES
+  "prtimescom",     // PR TIMES
   "gamebizjp",      // gamebiz
-  "4Gamernet",      // 4Gamer.net
+  "4gamernet",      // 4Gamer.net
 ];
 
 function getSourcePriority(source) {
@@ -237,12 +237,12 @@ export default {
         sourceFilter = "ponosjp";
       } else if (path === "/battlecatsclub") {
         sourceFilter = "battlecatsclub";
-      } else if (path === "/prtimes") {
-        sourceFilter = "prtimes";
+      } else if (path === "/prtimescom") {
+        sourceFilter = "prtimescom";
       } else if (path === "/gamebizjp") {
         sourceFilter = "gamebizjp";
-      } else if (path === "/4Gamernet") {
-        sourceFilter = "4Gamernet";
+      } else if (path === "/4gamernet") {
+        sourceFilter = "4gamernet";
       } else if (path === "/sources") {
         isSourcesPage = true;
         pageTitle = "ニュース提供元一覧";
@@ -697,9 +697,9 @@ export default {
           <a href="/" class="${path === "/" ? "active" : ""}">最新</a>
           <a href="/ponosjp" class="${path === "/ponosjp" ? "active" : ""}">ポノス公式</a>
           <a href="/battlecatsclub" class="${path === "/battlecatsclub" ? "active" : ""}">にゃんこポータル</a>
-          <a href="/prtimes" class="${path === "/prtimes" ? "active" : ""}">PR TIMES</a>
+          <a href="/prtimescom" class="${path === "/prtimescom" ? "active" : ""}">PR TIMES</a>
           <a href="/gamebizjp" class="${path === "/gamebizjp" ? "active" : ""}">gamebiz</a>
-          <a href="/4Gamernet" class="${path === "/4Gamernet" ? "active" : ""}">4Gamer</a>
+          <a href="/4gamernet" class="${path === "/4gamernet" ? "active" : ""}">4Gamer</a>
           <a href="/all" class="${path === "/all" ? "active" : ""}">すべて</a>
         </nav>
       `;
@@ -868,7 +868,7 @@ async function collectNews(env) {
 
   // ----- 1. PR TIMES -----
   try {
-    const rssUrl = "https://prtimes.jp/companyrdf.php?company_id=36495";
+    const rssUrl = "https://prtimes.com/companyrdf.php?company_id=36495";
     const response = await fetch(rssUrl);
     const xmlText = await response.text();
 
@@ -929,7 +929,7 @@ async function collectNews(env) {
       const statements = chunk.map((item) =>
         env.DB.prepare(
           `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
-        ).bind(item.title, item.link, item.date, "prtimes")
+        ).bind(item.title, item.link, item.date, "prtimescom")
       );
       const batchResults = await env.DB.batch(statements);
       for (const res of batchResults || []) {
@@ -1252,7 +1252,7 @@ async function collectNews(env) {
     console.error("gamebizjp fetch error:", e);
   }
 
-  // ----- 5. 4Gamer.net (4Gamernet) -----
+  // ----- 5. 4Gamer.net (4gamernet) -----
   let fourGamerCount = 0;
   try {
     const rssUrls = [
@@ -1347,7 +1347,7 @@ async function collectNews(env) {
       const statements = chunk.map((item) =>
         env.DB.prepare(
           `INSERT OR IGNORE INTO news (title, link, date, source) VALUES (?, ?, ?, ?)`
-        ).bind(item.title, item.link, item.date, "4Gamernet")
+        ).bind(item.title, item.link, item.date, "4gamernet")
       );
       const batchResults = await env.DB.batch(statements);
       for (const res of batchResults || []) {
@@ -1355,8 +1355,8 @@ async function collectNews(env) {
       }
     }
   } catch (e) {
-    console.error("4Gamernet fetch error:", e);
+    console.error("4gamernet fetch error:", e);
   }
   
-  console.log(`Collected: PR TIMES=${prCount}, ponosjp=${ponosjpCount}, battlecatsclub=${battlecatsCount}, gamebizjp=${gamebizjpCount}, 4Gamernet=${fourGamerCount}`);
+  console.log(`Collected: PR TIMES=${prCount}, ponosjp=${ponosjpCount}, battlecatsclub=${battlecatsCount}, gamebizjp=${gamebizjpCount}, 4gamernet=${fourGamerCount}`);
 }
