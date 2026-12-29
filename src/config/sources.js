@@ -37,12 +37,12 @@ export const DATA_SOURCES = [
     urls: ["https://battlecats.club/news/feed/"],
   },
   {
-    key: "4Gamernet",
+    key: "4gamernet",
     name: "4Gamer.net",
-    label: "4Gamernet",
+    label: "4gamernet",
     description:
       "総合ゲーム情報サイト「4Gamer.net」のにゃんこ大戦争関連の記事を取得しています。",
-    filterPath: "/4Gamernet",
+    filterPath: "/4gamernet",
     mode: "rss",
     urls: [
       "https://www.4gamer.net/games/193/G019360/contents.xml",
