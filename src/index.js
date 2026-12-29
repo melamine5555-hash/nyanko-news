@@ -1,10 +1,19 @@
 import { DATA_SOURCES } from "./config/sources.js";
 import { runIngestion } from "./ingest/runner.js";
 
+const NAV_SOURCE_LABELS = {
+  ponosjp: "ポノス公式",
+  battlecatsclub: "にゃんこポータル",
+  prtimesjp: "PR TIMES",
+  gamebizjp: "gamebiz",
+  "4Gamernet": "4Gamer",
+};
+
 const SOURCE_LABEL_MAP = Object.fromEntries(
   DATA_SOURCES.map((s) => [
     s.key,
-    (s.name || s.label || s.key).replace("（ポノス株式会社）", ""),
+    NAV_SOURCE_LABELS[s.key] ||
+      (s.name || s.label || s.key).replace("（ポノス株式会社）", ""),
   ])
 );
 
