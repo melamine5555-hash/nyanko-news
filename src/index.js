@@ -13,7 +13,7 @@ const SOURCE_LABEL_MAP = Object.fromEntries(
   DATA_SOURCES.map((s) => [
     s.key,
     NAV_SOURCE_LABELS[s.key] ||
-      (s.name || s.label || s.key).replace("（ポノス株式会社）", ""),
+      (s.name || s.key).replace("（ポノス株式会社）", ""),
   ])
 );
 
@@ -264,7 +264,7 @@ export default {
         const sourceCardsHtml = DATA_SOURCES.map(
           (src) => `
           <div class="source-card">
-            <div class="source-title">${src.name || src.label || src.key}</div>
+            <div class="source-title">${src.name || src.key}</div>
             <p class="source-desc">${src.description || ""}</p>
             <div class="source-actions">
               <a href="${src.url}" target="_blank" rel="noopener">提供元サイトを開く ↗</a>
