@@ -13,3 +13,7 @@ invocation_logs = true
 
 [triggers]
 crons = ["*/5 * * * *"]
+
+[[previews.d1_databases]]
+binding = "DB"
+database_id = "768a35b6-ff3d-4207-ab7a-15fe08693ef3"
