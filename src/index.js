@@ -6,7 +6,7 @@ const NAV_SOURCE_LABELS = {
   battlecatsclub: "にゃんこポータル",
   prtimesjp: "PR TIMES",
   gamebizjp: "gamebiz",
-  "4Gamernet": "4Gamer",
+  "4gamernet": "4Gamer",
 };
 
 const SOURCE_LABEL_MAP = Object.fromEntries(
@@ -23,7 +23,7 @@ const SOURCE_PRIORITY = [
   "ponosjp",        // ポノス公式HP
   "prtimesjp",      // PR TIMES
   "gamebizjp",      // gamebiz
-  "4Gamernet",      // 4Gamer.net
+  "4gamernet",      // 4Gamer.net
 ];
 
 function getSourcePriority(source) {
@@ -617,7 +617,7 @@ export default {
           <a href="/battlecatsclub" class="${path === "/battlecatsclub" ? "active" : ""}">にゃんこポータル</a>
           <a href="/prtimesjp" class="${path === "/prtimesjp" ? "active" : ""}">PR TIMES</a>
           <a href="/gamebizjp" class="${path === "/gamebizjp" ? "active" : ""}">gamebiz</a>
-          <a href="/4Gamernet" class="${path === "/4Gamernet" ? "active" : ""}">4Gamer</a>
+          <a href="/4gamernet" class="${path === "/4gamernet" ? "active" : ""}">4Gamer</a>
           <a href="/all" class="${path === "/all" ? "active" : ""}">すべて</a>
         </nav>
       `;
