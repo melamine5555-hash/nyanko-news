@@ -1,4 +1,3 @@
-//テスト
 // ===== ニュース提供元マスタ（ここに追加していく） =====
 const DATA_SOURCES = [
   {
@@ -157,7 +156,23 @@ export default {
   async fetch(request, env, ctx) {
     try {
       const url = new URL(request.url);
-      const path = url.pathname;      
+      const path = url.pathname;
+      
+      // ===== staging専用：手動取り込みトリガー =====
+      if (path === "/__dev/ingest" && request.method === "POST") {
+        // 本番（main）側では無効化
+        if (env.ENVIRONMENT === "production" || !env.SYNC_TOKEN) {
+          return new Response("Not found", { status: 404 });
+        }
+
+        const token = request.headers.get("x-sync-token");
+        if (!token || token !== env.SYNC_TOKEN) {
+          return new Response("Unauthorized", { status: 401 });
+        }
+
+        ctx.waitUntil(collectNews(env));
+        return new Response("Queued", { status: 202 });
+      }
       
       // ページ番号
       const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10));
