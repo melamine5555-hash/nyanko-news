@@ -495,13 +495,10 @@ export default {
           <div class="profile-name">ガノ</div>
           <p>主にツイッターでにゃんこ活動をしています。</p>
 
-          <div class="profile-section">
-            <h2>SNS</h2>
             <div class="sns-links">
               <a href="https://x.com/mugitesa" target="_blank" rel="noopener">X</a>
               <a href="https://www.youtube.com/@ガノ-n7c" target="_blank" rel="noopener">YouTube</a>
             </div>
-          </div>
 
           <div class="profile-section">
             <h2>ニュース提供元の選定理由</h2>
