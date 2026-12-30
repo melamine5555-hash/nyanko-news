@@ -447,7 +447,7 @@ export default {
             background: #e67e22;
             color: white;
           }
-           .source-note-lead {
+           .site-note {
             color: #666;
             font-size: 0.92em;
             margin-bottom: 14px;
@@ -469,7 +469,7 @@ export default {
           </div>
           <div class="profile-section">
             <h2>このサイトについて</h2>
-            <p class="source-note-lead">
+            <p class="site-note">
               　ネット上にはポノスへのインタビュー記事のような良い記事がたくさんあるのに、ポノスが全く広報しないので代わりに作りました。<br>
               　ツイ廃なので本当は自動ツイートとかしたかったんだけど、xAPIが有料化しちゃったのでRSS配信で代用してます。
             </p>
