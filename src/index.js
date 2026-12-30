@@ -1159,44 +1159,47 @@ const INGEST_LOADERS = {
 
     return matchedItems;
   },
+};
 
-  // =========================================================================
-  // ★ 4Gamer RSS ローダー（G019360 / G020293 の contents.xml を順次取得）
-  //                      （片方の XML が失敗してももう片方の取得・保存を続行する）
-  // =========================================================================
-  "4gamernet": async () => {
-    const rssUrls = [
-      "https://www.4gamer.net/games/193/G019360/contents.xml", // にゃんこ大戦争 G019360
-      "https://www.4gamer.net/games/202/G020293/contents.xml", // 対象ゲーム G020293
-    ];
-    const allItems = [];
-    let successCount = 0; // 1件でも正常取得できたか判定
-    let lastError = null; // 全滅時に runSourceIngest へ投げるエラー
-
-    for (const rssUrl of rssUrls) {
-      try {
-        const xmlText = await fetchTextWithCheck(rssUrl);
-        allItems.push(
-          ...parseRssOrRdfItems(xmlText, rssUrl, {
-            allowRdfAbout: true,
-            excludeRoot4Gamer: true,
-          })
-        );
-        successCount++;
-      } catch (err) {
-        // 片方だけのエラーはログに残し、もう片方の取得は止めない
-        lastError = err;
-        console.error("4gamernet rss fetch error:", rssUrl, err?.message || err);
-      }
-    }
-
-    // 両方とも失敗した場合のみ例外化して ingest_runs を error 記録する
-    if (successCount === 0 && lastError) {
-      throw lastError;
-    }
-    return allItems;
+// =========================================================================
+// ★ 4Gamer RSS 分離ローダー（G019360 / G020293 を個別に runSourceIngest）
+// =========================================================================
+const FOURGAMER_FEEDS = [
+  {
+    label: "4gamernet:G019360",
+    url: "https://www.4gamer.net/games/193/G019360/contents.xml", // にゃんこ大戦争 G019360
   },
-};  
+  {
+    label: "4gamernet:G020293",
+    url: "https://www.4gamer.net/games/202/G020293/contents.xml", // 対象ゲーム G020293
+  },
+];
+
+async function collectFourGamerFeeds(env, runAt, triggerType, insertOptions = {}) {
+  let totalInserted = 0;
+
+  for (const feed of FOURGAMER_FEEDS) {
+    const inserted = await runSourceIngest(
+      env,
+      runAt,
+      triggerType,
+      "4gamernet",
+      async () => {
+        const xmlText = await fetchTextWithCheck(feed.url);
+        const items = parseRssOrRdfItems(xmlText, feed.url, {
+          allowRdfAbout: true,
+          excludeRoot4Gamer: true,
+        });
+        console.log(`${feed.label} parsed=${items.length}`);
+        return items;
+      },
+      insertOptions
+    );
+    totalInserted += inserted;
+  }
+
+  return totalInserted;
+}
 
 // 全 DATA_SOURCES を順番に収集し、サマリーログを出力する
 async function collectNews(env, triggerType = "scheduled") {
@@ -1204,6 +1207,16 @@ async function collectNews(env, triggerType = "scheduled") {
   const counts = {};
 
   for (const src of DATA_SOURCES) {
+    if (src.key === "4gamernet") {
+      counts[src.key] = await collectFourGamerFeeds(
+        env,
+        runAt,
+        triggerType,
+        src.ingestOptions || {}
+      );
+      continue;
+    }
+
     const loader = INGEST_LOADERS[src.key];
     if (!loader) continue;
     counts[src.key] = await runSourceIngest(
