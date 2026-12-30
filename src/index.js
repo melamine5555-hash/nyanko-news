@@ -1190,7 +1190,8 @@ async function collectFourGamerFeeds(env, runAt, triggerType, insertOptions = {}
           allowRdfAbout: true,
           excludeRoot4Gamer: true,
         });
-        console.log(`${feed.label} parsed=${items.length}`);
+        const has18016 = items.some((x) => x.link.includes("20261118016"));
+        console.log(`${feed.label} parsed=${items.length} has18016=${has18016}`);
         return items;
       },
       insertOptions
