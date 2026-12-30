@@ -9,7 +9,6 @@
 // - priority: 重複排除時の優先度（小さいほど優先、未指定は末尾）
 // - shortName: 記事カードやRSSカテゴリに出す短縮名
 // - navLabel: ヘッダーナビ用ラベル（未指定時は shortName / name）
-// - reason: プロフィールページに掲載する選定理由
 // - ingestOptions: runSourceIngest に渡す追加オプション（例: gamebizjp の二重照合スキップ）
 const DATA_SOURCES = [
   {
@@ -20,7 +19,6 @@ const DATA_SOURCES = [
     navLabel: "にゃんこポータル",
     url: "https://battlecats.club/news/",
     description: "にゃんこ大戦争公式サイト「にゃんこポータル」のニュース一覧を取得しています。",
-    reason: "当然",
     filterPath: "/battlecatsclub",
   },
   {
@@ -31,7 +29,6 @@ const DATA_SOURCES = [
     navLabel: "ポノス公式",
     url: "https://www.ponos.jp/news/",
     description: "ポノス株式会社（にゃんこ大戦争の運営）公式サイトのニュース一覧を取得しています。",
-    reason: "当然",
     filterPath: "/ponosjp",
   },
   {
@@ -42,7 +39,6 @@ const DATA_SOURCES = [
     navLabel: "PR TIMES",
     url: "https://prtimes.com/main/html/searchrlp/company_id/36495",
     description: "プレスリリース配信サービス「PR TIMES」に配信されたポノス株式会社の公式リリースを取得しています。",
-    reason: "ポノス公式とにゃんこポータルとほぼ被りそうだけど念のため",
     filterPath: "/prtimescom",
   },
   {
@@ -53,7 +49,6 @@ const DATA_SOURCES = [
     navLabel: "gamebiz",
     url: "https://gamebiz.jp/news/company/3559",
     description: "ゲーム業界メディア「gamebiz」のにゃんこ大戦争・ポノス関連の記事を取得しています。",
-    reason: "ポノスへのインタビュー記事があるのが魅力",
     filterPath: "/gamebizjp",
     ingestOptions: { skipExistingCheck: true },
   },
@@ -65,7 +60,6 @@ const DATA_SOURCES = [
     navLabel: "4Gamer",
     url: "https://www.4gamer.net/games/193/G019360/",
     description: "総合ゲーム情報サイト「4Gamer.net」のにゃんこ大戦争関連の記事を取得しています。",
-    reason: "セルラン記事ににゃんこが載ってると嬉しいので",
     filterPath: "/4gamernet",
   },
 ];
@@ -407,14 +401,6 @@ export default {
       }
 
       if (isProfilePage) {
-        const sourceNotesHtml = DATA_SOURCES.map(
-          (src) => `
-              <div class="source-note-item">
-                <h3>${src.name}</h3>
-                <p>${src.reason || ""}</p>
-              </div>
-            `
-        ).join("");
 
         const profileHtml = `<!DOCTYPE html>
       <html lang="ja">
@@ -461,29 +447,9 @@ export default {
             background: #e67e22;
             color: white;
           }
-          .source-note-lead {
-            color: #666;
+           .site-note {
             font-size: 0.92em;
             margin-bottom: 14px;
-          }
-          .source-notes {
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-          }
-          .source-note-item {
-            padding-left: 12px;
-            border-left: 3px solid #f0d5bc;
-          }
-          .source-note-item h3 {
-            margin: 0 0 4px;
-            font-size: 1em;
-            color: #2c3e50;
-          }
-          .source-note-item p {
-            margin: 0;
-            font-size: 0.93em;
-            color: #555;
           }
         </style>
         <link rel="alternate" type="application/rss+xml" title="ポノス・にゃんこニュースまとめ" href="/feed.xml" />
@@ -501,13 +467,11 @@ export default {
             <a href="https://www.youtube.com/@ガノ-n7c" target="_blank" rel="noopener">YouTube</a>
           </div>
           <div class="profile-section">
-            <h2>ニュース提供元の選定理由</h2>
-            <p class="source-note-lead">
-              バイアスが入るので一覧ページではなくこちらに。
+            <h2>このサイトについて</h2>
+            <p class="site-note">
+              　ネット上にはポノスへのインタビュー記事のような良い記事がたくさんあるのに、ポノスが全く広報しないので代わりに作りました。<br>
+              　ツイ廃なので本当は自動ツイートとかしたかったんだけど、xAPIが有料化しちゃったのでRSS配信で代用してます。
             </p>
-            <div class="source-notes">
-              ${sourceNotesHtml}
-            </div>
           </div>
         </div>
         ${footerHtml}
