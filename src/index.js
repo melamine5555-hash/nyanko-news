@@ -10,7 +10,7 @@
 // - shortName: 記事カードやRSSカテゴリに出す短縮名
 // - navLabel: ヘッダーナビ用ラベル（未指定時は shortName / name）
 // - ingestOptions: runSourceIngest に渡す追加オプション（例: gamebizjp の二重照合スキップ）
-const DATA_SOURCES = [
+const  = [
   {
     key: "battlecatsclub",
     priority: 1,
@@ -61,6 +61,16 @@ const DATA_SOURCES = [
     url: "https://www.4gamer.net/games/193/G019360/",
     description: "総合ゲーム情報サイト「4Gamer.net」のにゃんこ大戦争関連の記事を取得しています。",
     filterPath: "/4gamernet",
+  },
+  {
+    key: "others",
+    priority: 6,
+    name: "その他",
+    shortName: "その他",
+    navLabel: "その他",
+    url: "",
+    description: "ゲームメディア以外の単発記事や導入事例を手動で掲載しています。",
+    filterPath: "/others",
   },
 ];
 
