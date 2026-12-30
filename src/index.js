@@ -1186,12 +1186,16 @@ async function collectFourGamerFeeds(env, runAt, triggerType, insertOptions = {}
       "4gamernet",
       async () => {
         const xmlText = await fetchTextWithCheck(feed.url);
+        const rawItemCount = (xmlText.match(/<item\b/gi) || []).length;
+        const xmlHas18016 = xmlText.includes("20261118016");
         const items = parseRssOrRdfItems(xmlText, feed.url, {
           allowRdfAbout: true,
           excludeRoot4Gamer: true,
         });
         const has18016 = items.some((x) => x.link.includes("20261118016"));
-        console.log(`${feed.label} parsed=${items.length} has18016=${has18016}`);
+        console.log(
+          `${feed.label} rawItems=${rawItemCount} xmlHas18016=${xmlHas16016} parsed=${items.length} has18016=${has18016}`
+        );
         return items;
       },
       insertOptions
