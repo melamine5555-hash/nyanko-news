@@ -1194,7 +1194,7 @@ async function collectFourGamerFeeds(env, runAt, triggerType, insertOptions = {}
         });
         const has18016 = items.some((x) => x.link.includes("20261118016"));
         console.log(
-          `${feed.label} rawItems=${rawItemCount} xmlHas18016=${xmlHas16016} parsed=${items.length} has18016=${has18016}`
+          `${feed.label} rawItems=${rawItemCount} xmlHas18016=${xmlHas18016} parsed=${items.length} has18016=${has18016}`
         );
         return items;
       },
