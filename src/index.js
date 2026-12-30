@@ -901,15 +901,13 @@ async function fetchTextWithCheck(
 function parseRssOrRdfItems(
   xmlText,
   baseUrl,
-  { allowRdfAbout = false, excludeRoot4Gamer = false, debugLabel = "" } = {}
+  { allowRdfAbout = false, excludeRoot4Gamer = false } = {}
 ) {
   const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
   const candidates = [];
   let match;
-  let idx = 0;
 
   while ((match = itemRegex.exec(xmlText)) !== null) {
-    idx += 1;
     const itemTag = match[0];
     const itemContent = match[1];
 
@@ -926,38 +924,17 @@ function parseRssOrRdfItems(
       (linkMatch && stripCdata(linkMatch[1])) ||
       (aboutMatch && aboutMatch[1].trim()) ||
       "";
-
-    if (!title || !rawLink) {
-      if (debugLabel) {
-        console.log(
-          `${debugLabel} skip#${idx} reason=empty titleLen=${title.length} rawLink=${JSON.stringify(rawLink)}`
-        );
-      }
-      continue;
-    }
+    if (!title || !rawLink) continue;
 
     let link = "";
     try {
       const parsed = new URL(rawLink, baseUrl);
-      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-        if (debugLabel) {
-          console.log(`${debugLabel} skip#${idx} reason=protocol rawLink=${JSON.stringify(rawLink)}`);
-        }
-        continue;
-      }
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") continue;
       if (excludeRoot4Gamer && parsed.hostname === "www.4gamer.net" && parsed.pathname === "/") {
-        if (debugLabel) {
-          console.log(`${debugLabel} skip#${idx} reason=root4gamer link=${parsed.toString()}`);
-        }
         continue;
       }
       link = parsed.toString();
-    } catch (err) {
-      if (debugLabel) {
-        console.log(
-          `${debugLabel} skip#${idx} reason=url_error rawLink=${JSON.stringify(rawLink)} err=${err?.message || err}`
-        );
-      }
+    } catch {
       continue;
     }
 
@@ -966,6 +943,32 @@ function parseRssOrRdfItems(
   }
 
   return candidates;
+}
+
+async function collectFourGamerFeeds(env, runAt, triggerType, insertOptions = {}) {
+  let totalInserted = 0;
+
+  for (const feed of FOURGAMER_FEEDS) {
+    const inserted = await runSourceIngest(
+      env,
+      runAt,
+      triggerType,
+      "4gamernet",
+      async () => {
+        const xmlText = await fetchTextWithCheck(feed.url);
+        const items = parseRssOrRdfItems(xmlText, feed.url, {
+          allowRdfAbout: true,
+          excludeRoot4Gamer: true,
+        });
+        console.log(`${feed.label} parsed=${items.length}`);
+        return items;
+      },
+      insertOptions
+    );
+    totalInserted += inserted;
+  }
+
+  return totalInserted;
 }
 
 // D1 の news テーブルに既に存在する link をチャンク単位で照会する
