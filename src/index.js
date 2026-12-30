@@ -855,6 +855,7 @@ function sleep(ms) {
 }
 
 // 429 や 5xx 系をリトライしつつテキストを取得する
+// XML 宣言の encoding（例: EUC-JP / Shift_JIS）があれば ArrayBuffer から再デコードする
 async function fetchTextWithCheck(
   url,
   headers = DEFAULT_HEADERS,
@@ -865,9 +866,20 @@ async function fetchTextWithCheck(
     try {
       const response = await fetch(url, { headers });
       if (response.ok) {
-        return response.text();
+        const buffer = await response.arrayBuffer();
+        const asciiHead = new TextDecoder("ascii", { fatal: false }).decode(buffer.slice(0, 256));
+        const encMatch = asciiHead.match(/encoding=["']([^"']+)["']/i);
+        const encoding = encMatch?.[1]?.trim();
+
+        if (encoding && !/^utf-?8$/i.test(encoding)) {
+          try {
+            return new TextDecoder(encoding).decode(buffer);
+          } catch {
+            // 未対応エンコーディングなら UTF-8 へフォールバック
+          }
+        }
+        return new TextDecoder("utf-8").decode(buffer);
       }
-      // リトライ対象か判定し、上限到達時は例外を送出
       const isRetryable = response.status === 429 || response.status >= 500;
       const err = new Error(`HTTP ${response.status}`);
       if (!isRetryable || attempt === retries) {
@@ -880,7 +892,6 @@ async function fetchTextWithCheck(
         throw err;
       }
     }
-    // 試行回数に応じたバックオフ待機
     await sleep(baseDelayMs * (attempt + 1));
   }
   throw lastError;
