@@ -901,9 +901,10 @@ async function fetchTextWithCheck(
 function parseRssOrRdfItems(
   xmlText,
   baseUrl,
-  { allowRdfAbout = false, excludeRoot4Gamer = false } = {}
+  { allowRdfAbout = false } = {}
 ) {
-  const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
+  // <image ...> などを誤認しないよう、タグ名直後が空白または '>' の <item> のみ対象にする
+  const itemRegex = /<item(?=\s|>)[^>]*>([\s\S]*?)<\/item>/gi;
   const candidates = [];
   let match;
 
@@ -927,14 +928,11 @@ function parseRssOrRdfItems(
       "";
     if (!title || !rawLink) continue;
 
-    // 相対URLを解決し、http/https 以外や 4Gamer ルートURLを除外
+    // 相対URLを解決し、http/https 以外を除外（4Gamer専用ルート除外は不要）
     let link = "";
     try {
       const parsed = new URL(rawLink, baseUrl);
       if (parsed.protocol !== "https:" && parsed.protocol !== "http:") continue;
-      if (excludeRoot4Gamer && parsed.hostname === "www.4gamer.net" && parsed.pathname === "/") {
-        continue;
-      }
       link = parsed.toString();
     } catch {
       continue;
@@ -1189,33 +1187,10 @@ async function collectFourGamerFeeds(env, runAt, triggerType, insertOptions = {}
       triggerType,
       "4gamernet",
       async () => {
+        // RDF フィードを取得し、一時的な先頭 <item> 切り分けログなしで全記事を抽出する
         const xmlText = await fetchTextWithCheck(feed.url);
-
-        // 一時切り分け：先頭 <item> のリンク抽出結果を確認
-        const firstItemMatch = xmlText.match(/<item[^>]*>([\s\S]*?)<\/item>/i);
-        if (firstItemMatch) {
-          const itemTag = firstItemMatch[0];
-          const itemContent = firstItemMatch[1];
-          const aboutMatch = itemTag.match(/\srdf:about=["']([^"']+)["']/i);
-          const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
-          const rawLink =
-            (linkMatch && stripCdata(linkMatch[1])) ||
-            (aboutMatch && aboutMatch[1].trim()) ||
-            "";
-          let resolved = "";
-          try {
-            resolved = new URL(rawLink, feed.url).toString();
-          } catch (e) {
-            resolved = `ERR:${e?.message || e}`;
-          }
-          console.log(
-            `${feed.label} firstItem about=${JSON.stringify(aboutMatch?.[1] || "")} linkTag=${JSON.stringify(linkMatch?.[1] || "")} rawLink=${JSON.stringify(rawLink)} resolved=${resolved}`
-          );
-        }
-
         const items = parseRssOrRdfItems(xmlText, feed.url, {
           allowRdfAbout: true,
-          excludeRoot4Gamer: true,
         });
         console.log(`${feed.label} parsed=${items.length}`);
         return items;
