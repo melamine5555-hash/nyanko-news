@@ -1190,6 +1190,29 @@ async function collectFourGamerFeeds(env, runAt, triggerType, insertOptions = {}
       "4gamernet",
       async () => {
         const xmlText = await fetchTextWithCheck(feed.url);
+
+        // 一時切り分け：先頭 <item> のリンク抽出結果を確認
+        const firstItemMatch = xmlText.match(/<item[^>]*>([\s\S]*?)<\/item>/i);
+        if (firstItemMatch) {
+          const itemTag = firstItemMatch[0];
+          const itemContent = firstItemMatch[1];
+          const aboutMatch = itemTag.match(/\srdf:about=["']([^"']+)["']/i);
+          const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
+          const rawLink =
+            (linkMatch && stripCdata(linkMatch[1])) ||
+            (aboutMatch && aboutMatch[1].trim()) ||
+            "";
+          let resolved = "";
+          try {
+            resolved = new URL(rawLink, feed.url).toString();
+          } catch (e) {
+            resolved = `ERR:${e?.message || e}`;
+          }
+          console.log(
+            `${feed.label} firstItem about=${JSON.stringify(aboutMatch?.[1] || "")} linkTag=${JSON.stringify(linkMatch?.[1] || "")} rawLink=${JSON.stringify(rawLink)} resolved=${resolved}`
+          );
+        }
+
         const items = parseRssOrRdfItems(xmlText, feed.url, {
           allowRdfAbout: true,
           excludeRoot4Gamer: true,
