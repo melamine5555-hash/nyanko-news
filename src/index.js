@@ -558,13 +558,10 @@ export default {
       if (sourceFilter === "others" && page === 1) {
         pinnedHtml = `
           <div class="pinned-section">
-            <div class="pinned-heading">固定記事</div>
             ${OTHERS_PINNED_ITEMS.map(
               (item) => `
-                <div class="news-item pinned-item">
-                  <div class="date">${item.label}</div>
-                  <a href="${item.link}" target="_blank" rel="noopener">${item.title}</a>
-                </div>
+                <div class="date">${item.label}</div>
+                <a href="${item.link}" target="_blank" rel="noopener">${item.title}</a>
               `
             ).join("")}
           </div>
@@ -782,18 +779,6 @@ export default {
     .page-numbers .ellipsis {
       color: #999;
       padding: 0 4px;
-    }
-    .pinned-section {
-      margin-bottom: 20px;
-    }
-    .pinned-heading {
-      font-size: 0.85em;
-      font-weight: bold;
-      color: #e67e22;
-      margin-bottom: 8px;
-    }
-    .pinned-item {
-      border-left: 4px solid #e67e22;
     }
     .new-mark {
       display: inline-block;
