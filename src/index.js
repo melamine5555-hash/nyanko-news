@@ -1151,6 +1151,7 @@ const INGEST_LOADERS = {
 
   // =========================================================================
   // ★ 4Gamer RSS ローダー（G019360 / G020293 の contents.xml を順次取得）
+  //                      （片方の XML が失敗してももう片方の取得・保存を続行する）
   // =========================================================================
   "4gamernet": async () => {
     const rssUrls = [
@@ -1158,18 +1159,32 @@ const INGEST_LOADERS = {
       "https://www.4gamer.net/games/202/G020293/contents.xml", // 対象ゲーム G020293
     ];
     const allItems = [];
+    let successCount = 0; // 1件でも正常取得できたか判定
+    let lastError = null; // 全滅時に runSourceIngest へ投げるエラー
+
     for (const rssUrl of rssUrls) {
-      const xmlText = await fetchTextWithCheck(rssUrl);
-      allItems.push(
-        ...parseRssOrRdfItems(xmlText, rssUrl, {
-          allowRdfAbout: true,
-          excludeRoot4Gamer: true,
-        })
-      );
+      try {
+        const xmlText = await fetchTextWithCheck(rssUrl);
+        allItems.push(
+          ...parseRssOrRdfItems(xmlText, rssUrl, {
+            allowRdfAbout: true,
+            excludeRoot4Gamer: true,
+          })
+        );
+        successCount++;
+      } catch (err) {
+        // 片方だけのエラーはログに残し、もう片方の取得は止めない
+        lastError = err;
+        console.error("4gamernet rss fetch error:", rssUrl, err?.message || err);
+      }
+    }
+
+    // 両方とも失敗した場合のみ例外化して ingest_runs を error 記録する
+    if (successCount === 0 && lastError) {
+      throw lastError;
     }
     return allItems;
   },
-};
 
 // 全 DATA_SOURCES を順番に収集し、サマリーログを出力する
 async function collectNews(env, triggerType = "scheduled") {
