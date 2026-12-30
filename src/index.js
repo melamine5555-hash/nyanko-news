@@ -611,9 +611,9 @@ let newsHtml = "";
         limitButtonsHtml = `
           <div class="limit-buttons">
             表示件数：
-            <a href="${buildHref({ page: 1, limit: 10 })}" class="${perPage === 10 ? "active" : ""}">10件</a>
-            <a href="${buildHref({ page: 1, limit: 30 })}" class="${perPage === 30 ? "active" : ""}">30件</a>
-            <a href="${buildHref({ page: 1, limit: 100 })}" class="${perPage === 100 ? "active" : ""}">100件</a>
+            <a href="${buildHref(path, { page: 1, limit: 10 })}" class="${perPage === 10 ? "active" : ""}">10件</a>
+            <a href="${buildHref(path, { page: 1, limit: 30 })}" class="${perPage === 30 ? "active" : ""}">30件</a>
+            <a href="${buildHref(path, { page: 1, limit: 100 })}" class="${perPage === 100 ? "active" : ""}">100件</a>
           </div>
         `;
       }
@@ -639,20 +639,20 @@ let newsHtml = "";
           if (p === page) {
             paginationLinks += `<span class="current">${p}</span>`;
           } else {
-            paginationLinks += `<a href="${buildHref({ page: p, limit: perPage })}">${p}</a>`;
+            paginationLinks += `<a href="${buildHref(path, { page: p, limit: perPage })}">${p}</a>`;
           }
           prevPage = p;
         });
 
         paginationHtml = `
           <div class="pagination">
-            ${page > 1 ? `<a href="${buildHref({ page: 1, limit: perPage })}">最初へ</a>` : `<span class="disabled">最初へ</span>`}
-            ${page > 1 ? `<a href="${buildHref({ page: page - 1, limit: perPage })}">← 前へ</a>` : `<span class="disabled">← 前へ</span>`}
+            ${page > 1 ? `<a href="${buildHref(path, { page: 1, limit: perPage })}">最初へ</a>` : `<span class="disabled">最初へ</span>`}
+            ${page > 1 ? `<a href="${buildHref(path, { page: page - 1, limit: perPage })}">← 前へ</a>` : `<span class="disabled">← 前へ</span>`}
             <div class="page-numbers">
               ${paginationLinks}
             </div>
-            ${page < totalPages ? `<a href="${buildHref({ page: page + 1, limit: perPage })}">次へ →</a>` : `<span class="disabled">次へ →</span>`}
-            ${page < totalPages ? `<a href="${buildHref({ page: totalPages, limit: perPage })}">最後へ</a>` : `<span class="disabled">最後へ</span>`}
+            ${page < totalPages ? `<a href="${buildHref(path, { page: page + 1, limit: perPage })}">次へ →</a>` : `<span class="disabled">次へ →</span>`}
+            ${page < totalPages ? `<a href="${buildHref(path, { page: totalPages, limit: perPage })}">最後へ</a>` : `<span class="disabled">最後へ</span>`}
           </div>
         `;
       }
