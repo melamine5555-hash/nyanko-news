@@ -448,7 +448,6 @@ export default {
             color: white;
           }
            .site-note {
-            color: #666;
             font-size: 0.92em;
             margin-bottom: 14px;
           }
