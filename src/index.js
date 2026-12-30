@@ -1167,11 +1167,11 @@ const INGEST_LOADERS = {
 const FOURGAMER_FEEDS = [
   {
     label: "4gamernet:G019360",
-    url: "https://www.4gamer.net/games/193/G019360/contents.xml", // にゃんこ大戦争 G019360
+    url: "https://www.4gamer.net/games/193/G019360/contents.xml", // iPhone/iPad G019360
   },
   {
     label: "4gamernet:G020293",
-    url: "https://www.4gamer.net/games/202/G020293/contents.xml", // 対象ゲーム G020293
+    url: "https://www.4gamer.net/games/202/G020293/contents.xml", // Android G020293
   },
 ];
 
