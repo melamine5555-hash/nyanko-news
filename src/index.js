@@ -78,13 +78,15 @@ const DATA_SOURCES = [
 const OTHERS_PINNED_ITEMS = [
   {
     title: "ポノスにご興味をお持ちの方へ 会社情報と福利厚生",
-    link: "https://example.com/ponos-recruit",
+    link: "https://sites.google.com/ponos.co.jp/recruit/top",
     label: "固定 · その他",
+    isPinned: true,
   },
   {
     title: "ポノス社員インタビュー",
-    link: "https://example.com/ponos-interview",
+    link: "https://sites.google.com/ponos.co.jp/interview/interview-top",
     label: "固定 · その他",
+    isPinned: true,
   },
 ];
 
@@ -553,48 +555,42 @@ export default {
 
       const nowJstMs = Date.now() + 9 * 60 * 60 * 1000;
 
-      // 固定記事枠用
-      let pinnedHtml = "";
-      if (sourceFilter === "others" && page === 1) {
-        pinnedHtml = `
-          <div class="pinned-section">
-            ${OTHERS_PINNED_ITEMS.map(
-              (item) => `
-                <div class="date">${item.label}</div>
-                <a href="${item.link}" target="_blank" rel="noopener">${item.title}</a>
-              `
-            ).join("")}
-          </div>
-        `;
+let newsHtml = "";
+      let displayItems = [];
+
+      if (isMainPage) {
+        displayItems = deduplicateLatestNews(results || [], 10);
+      } else if (sourceFilter === "others" && page === 1) {
+        const pinnedLinks = new Set(OTHERS_PINNED_ITEMS.map((x) => x.link));
+        const rest = (results || []).filter((item) => !pinnedLinks.has(item.link));
+        displayItems = [...OTHERS_PINNED_ITEMS, ...rest];
+      } else {
+        displayItems = results || [];
       }
 
-      let newsHtml = "";
-      if (!results || results.length === 0) {
+      if (displayItems.length === 0) {
         newsHtml = "<p>ニュースを取得できませんでした。</p>";
       } else {
-        const displayItems = isMainPage
-          ? deduplicateLatestNews(results, 10)
-          : results;
-
         displayItems.forEach((item) => {
           const baseLabel = SOURCE_LABEL_MAP[item.source] || item.source || "不明";
           const sourceLabel =
             isMainPage && item.hasDuplicates ? `${baseLabel} 他` : baseLabel;
 
           let isNew = false;
-          if (item.date) {
+          if (!item.isPinned && item.date) {
             const itemJstMs = new Date(`${item.date}T00:00:00+09:00`).getTime();
             if (!Number.isNaN(itemJstMs)) {
               const diffDays = (nowJstMs - itemJstMs) / (1000 * 60 * 60 * 24);
               isNew = diffDays <= 7 && diffDays >= 0;
             }
           }
-
+          
+          const dateText = item.isPinned ? "固定" : (item.date || "");
           newsHtml += `
             <div class="news-item">
               <div class="date">
-                ${item.date || ""} · ${sourceLabel}
-                ${isNew ? `<span class="new-mark">NEW!</span>` : ""}
+                ${dateText} · ${sourceLabel}
+                ${!item.isPinned && isNew ? `<span class="new-mark">NEW!</span>` : ""}
               </div>
               <a href="${item.link}" target="_blank" rel="noopener">${item.title}</a>
             </div>
@@ -799,7 +795,6 @@ export default {
   <p>にゃんこ大戦争の非公式ファンサイトです。<br>ポノス公式や各種ニュースサイトを自動でまとめています。</p>
   ${navHtml}
   ${limitButtonsHtml}
-  ${pinnedHtml}
   ${newsHtml}
   ${moreButtonHtml}
   ${paginationHtml}
