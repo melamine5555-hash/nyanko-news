@@ -1216,7 +1216,6 @@ async function collectFourGamerFeeds(env, runAt, triggerType, insertOptions = {}
         const items = parseRssOrRdfItems(xmlText, feed.url, {
           allowRdfAbout: true,
           excludeRoot4Gamer: true,
-          debugLabel: feed.label,
         });
         const has18016 = items.some((x) => x.link.includes("20261118016"));
         console.log(
