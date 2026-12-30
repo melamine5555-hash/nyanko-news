@@ -911,6 +911,7 @@ function parseRssOrRdfItems(
     const itemTag = match[0];
     const itemContent = match[1];
 
+    // RDF 形式の rdf:about や各種日付タグを拾う
     const aboutMatch = allowRdfAbout ? itemTag.match(/\srdf:about=["']([^"']+)["']/i) : null;
     const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
     const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
@@ -926,6 +927,7 @@ function parseRssOrRdfItems(
       "";
     if (!title || !rawLink) continue;
 
+    // 相対URLを解決し、http/https 以外や 4Gamer ルートURLを除外
     let link = "";
     try {
       const parsed = new URL(rawLink, baseUrl);
@@ -943,32 +945,6 @@ function parseRssOrRdfItems(
   }
 
   return candidates;
-}
-
-async function collectFourGamerFeeds(env, runAt, triggerType, insertOptions = {}) {
-  let totalInserted = 0;
-
-  for (const feed of FOURGAMER_FEEDS) {
-    const inserted = await runSourceIngest(
-      env,
-      runAt,
-      triggerType,
-      "4gamernet",
-      async () => {
-        const xmlText = await fetchTextWithCheck(feed.url);
-        const items = parseRssOrRdfItems(xmlText, feed.url, {
-          allowRdfAbout: true,
-          excludeRoot4Gamer: true,
-        });
-        console.log(`${feed.label} parsed=${items.length}`);
-        return items;
-      },
-      insertOptions
-    );
-    totalInserted += inserted;
-  }
-
-  return totalInserted;
 }
 
 // D1 の news テーブルに既に存在する link をチャンク単位で照会する
@@ -1214,27 +1190,11 @@ async function collectFourGamerFeeds(env, runAt, triggerType, insertOptions = {}
       "4gamernet",
       async () => {
         const xmlText = await fetchTextWithCheck(feed.url);
-        const rawItemCount = (xmlText.match(/<item\b/gi) || []).length;
-        const xmlHas18016 = xmlText.includes("20261118016");
         const items = parseRssOrRdfItems(xmlText, feed.url, {
           allowRdfAbout: true,
           excludeRoot4Gamer: true,
         });
-        const has18016 = items.some((x) => x.link.includes("20261118016"));
-        console.log(
-          `${feed.label} rawItems=${rawItemCount} xmlHas18016=${xmlHas18016} parsed=${items.length} has18016=${has18016}`
-        );
-        
-        // ここから追加：元XMLの /games/ リンクと items の差分を出す
-        const rawLinks = [...xmlText.matchAll(/<item\b[\s\S]*?<link>([\s\S]*?)<\/link>/gi)].map(
-          (m) => m[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim()
-        );
-        const parsedLinks = new Set(items.map((x) => x.link));
-        const droppedLinks = rawLinks.filter((u) => u.includes("/games/") && !parsedLinks.has(u));
-        if (droppedLinks.length > 0) {
-          console.log(`${feed.label} droppedLinks=${JSON.stringify(droppedLinks)}`);
-        }
-        
+        console.log(`${feed.label} parsed=${items.length}`);
         return items;
       },
       insertOptions
