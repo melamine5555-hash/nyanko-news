@@ -1196,6 +1196,17 @@ async function collectFourGamerFeeds(env, runAt, triggerType, insertOptions = {}
         console.log(
           `${feed.label} rawItems=${rawItemCount} xmlHas18016=${xmlHas18016} parsed=${items.length} has18016=${has18016}`
         );
+        
+        // ここから追加：元XMLの /games/ リンクと items の差分を出す
+        const rawLinks = [...xmlText.matchAll(/<item\b[\s\S]*?<link>([\s\S]*?)<\/link>/gi)].map(
+          (m) => m[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim()
+        );
+        const parsedLinks = new Set(items.map((x) => x.link));
+        const droppedLinks = rawLinks.filter((u) => u.includes("/games/") && !parsedLinks.has(u));
+        if (droppedLinks.length > 0) {
+          console.log(`${feed.label} droppedLinks=${JSON.stringify(droppedLinks)}`);
+        }
+        
         return items;
       },
       insertOptions
