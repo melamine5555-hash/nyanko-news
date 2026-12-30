@@ -62,6 +62,32 @@ const DATA_SOURCES = [
     description: "総合ゲーム情報サイト「4Gamer.net」のにゃんこ大戦争関連の記事を取得しています。",
     filterPath: "/4gamernet",
   },
+  {
+    key: "others",
+    priority: 6,
+    name: "その他",
+    shortName: "その他",
+    navLabel: "その他",
+    url: "",
+    description: "ゲームメディア以外の単発記事や導入事例を手動で掲載しています。",
+    filterPath: "/others",
+  },
+];
+
+// 会社情報とインタビューをその他に固定する用
+const OTHERS_PINNED_ITEMS = [
+  {
+    title: "ポノスにご興味をお持ちの方へ 会社情報と福利厚生",
+    link: "https://sites.google.com/ponos.co.jp/recruit/top",
+    source: "others",
+    isPinned: true,
+  },
+  {
+    title: "ポノス社員インタビュー",
+    link: "https://sites.google.com/ponos.co.jp/interview/interview-top",
+    source: "others",
+    isPinned: true,
+  },
 ];
 
 const SOURCE_META_MAP = Object.fromEntries(DATA_SOURCES.map((s) => [s.key, s]));
@@ -84,12 +110,11 @@ function getSourcePriority(source) {
   return typeof priority === "number" ? priority : Number.MAX_SAFE_INTEGER;
 }
 
-function buildQuery({ page = 1, limit = 10 }) {
+function buildHref(path, { page = 1, limit = 10 }) {
   const params = new URLSearchParams();
-  if (page > 1) params.set("page", String(page));
+  params.set("page", String(page));
   if (limit !== 10) params.set("limit", String(limit));
-  const query = params.toString();
-  return query ? `?${query}` : "";
+  return `${path}?${params.toString()}`;
 }
 
 function normalizeTitle(title = "") {
@@ -529,33 +554,42 @@ export default {
 
       const nowJstMs = Date.now() + 9 * 60 * 60 * 1000;
 
-      let newsHtml = "";
-      if (!results || results.length === 0) {
+let newsHtml = "";
+      let displayItems = [];
+
+      if (isMainPage) {
+        displayItems = deduplicateLatestNews(results || [], 10);
+      } else if (sourceFilter === "others" && page === 1) {
+        const pinnedLinks = new Set(OTHERS_PINNED_ITEMS.map((x) => x.link));
+        const rest = (results || []).filter((item) => !pinnedLinks.has(item.link));
+        displayItems = [...OTHERS_PINNED_ITEMS, ...rest];
+      } else {
+        displayItems = results || [];
+      }
+
+      if (displayItems.length === 0) {
         newsHtml = "<p>ニュースを取得できませんでした。</p>";
       } else {
-        const displayItems = isMainPage
-          ? deduplicateLatestNews(results, 10)
-          : results;
-
         displayItems.forEach((item) => {
           const baseLabel = SOURCE_LABEL_MAP[item.source] || item.source || "不明";
           const sourceLabel =
             isMainPage && item.hasDuplicates ? `${baseLabel} 他` : baseLabel;
 
           let isNew = false;
-          if (item.date) {
+          if (!item.isPinned && item.date) {
             const itemJstMs = new Date(`${item.date}T00:00:00+09:00`).getTime();
             if (!Number.isNaN(itemJstMs)) {
               const diffDays = (nowJstMs - itemJstMs) / (1000 * 60 * 60 * 24);
               isNew = diffDays <= 7 && diffDays >= 0;
             }
           }
-
+          
+          const dateText = item.isPinned ? "固定" : (item.date || "");
           newsHtml += `
             <div class="news-item">
               <div class="date">
-                ${item.date || ""} · ${sourceLabel}
-                ${isNew ? `<span class="new-mark">NEW!</span>` : ""}
+                ${dateText} · ${sourceLabel}
+                ${!item.isPinned && isNew ? `<span class="new-mark">NEW!</span>` : ""}
               </div>
               <a href="${item.link}" target="_blank" rel="noopener">${item.title}</a>
             </div>
@@ -577,9 +611,9 @@ export default {
         limitButtonsHtml = `
           <div class="limit-buttons">
             表示件数：
-            <a href="${buildQuery({ page: 1, limit: 10 })}" class="${perPage === 10 ? "active" : ""}">10件</a>
-            <a href="${buildQuery({ page: 1, limit: 30 })}" class="${perPage === 30 ? "active" : ""}">30件</a>
-            <a href="${buildQuery({ page: 1, limit: 100 })}" class="${perPage === 100 ? "active" : ""}">100件</a>
+            <a href="${buildHref(path, { page: 1, limit: 10 })}" class="${perPage === 10 ? "active" : ""}">10件</a>
+            <a href="${buildHref(path, { page: 1, limit: 30 })}" class="${perPage === 30 ? "active" : ""}">30件</a>
+            <a href="${buildHref(path, { page: 1, limit: 100 })}" class="${perPage === 100 ? "active" : ""}">100件</a>
           </div>
         `;
       }
@@ -605,20 +639,20 @@ export default {
           if (p === page) {
             paginationLinks += `<span class="current">${p}</span>`;
           } else {
-            paginationLinks += `<a href="${buildQuery({ page: p, limit: perPage })}">${p}</a>`;
+            paginationLinks += `<a href="${buildHref(path, { page: p, limit: perPage })}">${p}</a>`;
           }
           prevPage = p;
         });
 
         paginationHtml = `
           <div class="pagination">
-            ${page > 1 ? `<a href="${buildQuery({ page: 1, limit: perPage })}">最初へ</a>` : `<span class="disabled">最初へ</span>`}
-            ${page > 1 ? `<a href="${buildQuery({ page: page - 1, limit: perPage })}">← 前へ</a>` : `<span class="disabled">← 前へ</span>`}
+            ${page > 1 ? `<a href="${buildHref(path, { page: 1, limit: perPage })}">最初へ</a>` : `<span class="disabled">最初へ</span>`}
+            ${page > 1 ? `<a href="${buildHref(path, { page: page - 1, limit: perPage })}">← 前へ</a>` : `<span class="disabled">← 前へ</span>`}
             <div class="page-numbers">
               ${paginationLinks}
             </div>
-            ${page < totalPages ? `<a href="${buildQuery({ page: page + 1, limit: perPage })}">次へ →</a>` : `<span class="disabled">次へ →</span>`}
-            ${page < totalPages ? `<a href="${buildQuery({ page: totalPages, limit: perPage })}">最後へ</a>` : `<span class="disabled">最後へ</span>`}
+            ${page < totalPages ? `<a href="${buildHref(path, { page: page + 1, limit: perPage })}">次へ →</a>` : `<span class="disabled">次へ →</span>`}
+            ${page < totalPages ? `<a href="${buildHref(path, { page: totalPages, limit: perPage })}">最後へ</a>` : `<span class="disabled">最後へ</span>`}
           </div>
         `;
       }
