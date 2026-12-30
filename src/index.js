@@ -74,6 +74,20 @@ const DATA_SOURCES = [
   },
 ];
 
+// 会社情報とインタビューをその他に固定する用
+const OTHERS_PINNED_ITEMS = [
+  {
+    title: "ポノスにご興味をお持ちの方へ 会社情報と福利厚生",
+    link: "https://example.com/ponos-recruit",
+    label: "固定 · その他",
+  },
+  {
+    title: "ポノス社員インタビュー",
+    link: "https://example.com/ponos-interview",
+    label: "固定 · その他",
+  },
+];
+
 const SOURCE_META_MAP = Object.fromEntries(DATA_SOURCES.map((s) => [s.key, s]));
 
 const SOURCE_LABEL_MAP = Object.fromEntries(
@@ -539,6 +553,24 @@ export default {
 
       const nowJstMs = Date.now() + 9 * 60 * 60 * 1000;
 
+      // 固定記事枠用
+      let pinnedHtml = "";
+      if (sourceFilter === "others" && page === 1) {
+        pinnedHtml = `
+          <div class="pinned-section">
+            <div class="pinned-heading">固定記事</div>
+            ${OTHERS_PINNED_ITEMS.map(
+              (item) => `
+                <div class="news-item pinned-item">
+                  <div class="date">${item.label}</div>
+                  <a href="${item.link}" target="_blank" rel="noopener">${item.title}</a>
+                </div>
+              `
+            ).join("")}
+          </div>
+        `;
+      }
+
       let newsHtml = "";
       if (!results || results.length === 0) {
         newsHtml = "<p>ニュースを取得できませんでした。</p>";
@@ -751,6 +783,18 @@ export default {
       color: #999;
       padding: 0 4px;
     }
+    .pinned-section {
+      margin-bottom: 20px;
+    }
+    .pinned-heading {
+      font-size: 0.85em;
+      font-weight: bold;
+      color: #e67e22;
+      margin-bottom: 8px;
+    }
+    .pinned-item {
+      border-left: 4px solid #e67e22;
+    }
     .new-mark {
       display: inline-block;
       background: #e74c3c;
@@ -770,6 +814,7 @@ export default {
   <p>にゃんこ大戦争の非公式ファンサイトです。<br>ポノス公式や各種ニュースサイトを自動でまとめています。</p>
   ${navHtml}
   ${limitButtonsHtml}
+  ${pinnedHtml}
   ${newsHtml}
   ${moreButtonHtml}
   ${paginationHtml}
