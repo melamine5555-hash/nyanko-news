@@ -1185,6 +1185,7 @@ const INGEST_LOADERS = {
     }
     return allItems;
   },
+};  
 
 // 全 DATA_SOURCES を順番に収集し、サマリーログを出力する
 async function collectNews(env, triggerType = "scheduled") {
