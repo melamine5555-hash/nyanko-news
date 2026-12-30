@@ -10,7 +10,7 @@
 // - shortName: 記事カードやRSSカテゴリに出す短縮名
 // - navLabel: ヘッダーナビ用ラベル（未指定時は shortName / name）
 // - ingestOptions: runSourceIngest に渡す追加オプション（例: gamebizjp の二重照合スキップ）
-const  = [
+const DATA_SOURCES = [
   {
     key: "battlecatsclub",
     priority: 1,
