@@ -447,6 +447,11 @@ export default {
             background: #e67e22;
             color: white;
           }
+           .source-note-lead {
+            color: #666;
+            font-size: 0.92em;
+            margin-bottom: 14px;
+          }
         </style>
         <link rel="alternate" type="application/rss+xml" title="ポノス・にゃんこニュースまとめ" href="/feed.xml" />
       </head>
