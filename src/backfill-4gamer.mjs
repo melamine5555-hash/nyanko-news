@@ -1,192 +1,128 @@
-// backfill-4gamer.mjs
-// 実行例: node backfill-4gamer.mjs
-// 出力: ./4gamer_backfill.sql
+// src/backfill-4gamer.mjs
 
 import fs from "node:fs/promises";
 
-const TARGETS = [
-  {
-    gameId: "G019360",
-    gameName: "シミュレーション:にゃんこ大戦争",
-    referer: "https://www.4gamer.net/script/search/index.php?mode=article&G019360&page=1",
-  },
-  {
-    gameId: "G020293",
-    gameName: "シミュレーション:にゃんこ大戦争",
-    referer: "https://www.4gamer.net/script/search/index.php?mode=article&G020293&page=1",
-  },
-];
-
-const MAX_PAGES_PER_TARGET = 40;
-const DELAY_MS = 900;
 const SEARCH_URL = "https://www.4gamer.net/script/search/search.php";
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const headers = {
+  "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+  "X-Requested-With": "XMLHttpRequest",
+  "X-Prototype-Version": "1.6.0.2",
+  "Referer": "https://www.4gamer.net/script/search/index.php?mode=article&G019360",
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
+};
 
-function decodeEucJp(buffer) {
-  return new TextDecoder("euc-jp").decode(buffer);
+// POSTで送る基本データ
+function buildFormData(page) {
+  const params = new URLSearchParams();
+  params.set("DUMMY", "日本語");
+  params.set("PAGE", String(page));
+  params.set("KEYWORD_IDS", "\tG019360\t"); // タブ文字が重要
+  params.set("KEYWORD_NAMES", "\tシミュレーション:にゃんこ大戦争\t");
+  params.set("SEARCH_TYPE", "list");
+  params.set("SALE_FILTER", "");
+  params.set("END_FILTER", "");
+  params.set("MODE", "article");
+  params.set("ORMODE", "");
+  params.set("TEMPLATE_TYPE", "");
+  params.set("YEAR", "");
+  params.set("MONTH", "");
+  params.set("DAY", "");
+  params.set("SORT", "date");
+  params.set("TITLE", "");
+  return params;
 }
 
-function decodeHtmlEntities(str = "") {
-  return str
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+// HTMLから記事を抽出
+function parseArticles(html) {
+  const articles = [];
 
-function sqlEscape(str = "") {
-  return String(str).replace(/'/g, "''");
-}
+  // 記事ブロックをざっくり正規表現で抜く
+  const blockRe =
+    /<div[^>]*class="[^"]*V2_article_container[^"]*"[^>]*>([\s\S]*?)<\/div>\s*<!--\[if !IE\]>↑記事1件↑/g;
 
-function formatDateFromAttr(dateAttr = "", fallbackHtml = "") {
-  const m = dateAttr.match(/^(\d{4})(\d{2})(\d{2})/);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  let blockMatch;
+  while ((blockMatch = blockRe.exec(html)) !== null) {
+    const block = blockMatch[1];
 
-  const ts = fallbackHtml.match(/［(\d{4})\/(\d{2})\/(\d{2})/);
-  if (ts) return `${ts[1]}-${ts[2]}-${ts[3]}`;
-
-  return "";
-}
-
-function parseSearchResponse(html, baseUrl) {
-  const totalMatch = html.match(/<strong>([\d,]+件)<\/strong>見つかりました/);
-  const totalLabel = totalMatch ? totalMatch[1] : null;
-
-  const containerRegex =
-    /<div[^>]*class=["'][^"']*V2_article_container[^"']*["']([^>]*)>([\s\S]*?)<\/div>\s*<!--\[if !IE\]>↑記事1件↑<!\[endif\]-->/gi;
-
-  const items = [];
-  let match;
-
-  while ((match = containerRegex.exec(html)) !== null) {
-    const attrs = match[1] || "";
-    const body = match[2] || "";
-
-    const linkMatch = body.match(
-      /<h2[^>]*>\s*<a[^>]*id=["']ARTICLE_LINK_[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>\s*<\/h2>/i
+    const linkMatch = block.match(
+      /<h2>\s*<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>\s*<\/h2>/
     );
     if (!linkMatch) continue;
 
-    const rawHref = linkMatch[1].trim();
-    const title = decodeHtmlEntities(linkMatch[2].replace(/<[^>]+>/g, ""));
-    if (!title) continue;
+    const href = linkMatch[1];
+    const title = linkMatch[2].replace(/<[^>]+>/g, "").trim();
+    const url = href.startsWith("http")
+      ? href
+      : `https://www.4gamer.net${href}`;
 
-    let link = "";
-    try {
-      const parsed = new URL(rawHref, baseUrl);
-      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") continue;
-      link = parsed.toString();
-    } catch {
-      continue;
-    }
-
-    const dateAttrMatch = attrs.match(/\bdate=["'](\d{8,14})["']/i);
-    const date = formatDateFromAttr(dateAttrMatch ? dateAttrMatch[1] : "", body);
-
-    items.push({ title, link, date });
+    articles.push({ title, url });
   }
 
-  return { items, totalLabel };
+  return articles;
 }
 
-function buildSearchBody({ gameId, gameName, page }) {
-  const params = new URLSearchParams({
-    DUMMY: "日本語",
-    PAGE: String(page),
-    KEYWORD_IDS: `\t${gameId}\t`,
-    KEYWORD_NAMES: `\t${gameName}\t`,
-    SEARCH_TYPE: "list",
-    SALE_FILTER: "",
-    END_FILTER: "",
-    MODE: "article",
-    ORMODE: "",
-    TEMPLATE_TYPE: "",
-    YEAR: "",
-    MONTH: "",
-    DAY: "",
-    SORT: "date",
-    TITLE: "",
+async function fetchPage(page) {
+  const body = buildFormData(page);
+
+  const res = await fetch(SEARCH_URL, {
+    method: "POST",
+    headers,
+    body,
   });
-  return params.toString();
-}
 
-async function fetchTargetPages(target, seenLinks) {
-  const collected = [];
-
-  for (let page = 1; page <= MAX_PAGES_PER_TARGET; page++) {
-    const body = buildSearchBody({ ...target, page });
-    const res = await fetch(SEARCH_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-        "X-Requested-With": "XMLHttpRequest",
-        Referer: target.referer,
-        Origin: "https://www.4gamer.net",
-        "User-Agent": "Mozilla/5.0 (compatible; nyanko-news-bot/1.0)",
-        Accept: "text/javascript, text/html, application/xml, text/xml, */*",
-      },
-      body,
-    });
-
-    if (!res.ok) {
-      console.warn(`[${target.gameId}] page ${page}: HTTP ${res.status}, stop`);
-      break;
-    }
-
-    const html = decodeEucJp(await res.arrayBuffer());
-    const { items, totalLabel } = parseSearchResponse(html, "https://www.4gamer.net/");
-
-    if (page === 1 && totalLabel) {
-      console.log(`[${target.gameId}] reported total: ${totalLabel}`);
-    }
-    if (items.length === 0) {
-      console.log(`[${target.gameId}] page ${page}: 0 items, stop`);
-      break;
-    }
-
-    let added = 0;
-    for (const item of items) {
-      if (seenLinks.has(item.link)) continue;
-      seenLinks.add(item.link);
-      collected.push(item);
-      added++;
-    }
-
-    console.log(`[${target.gameId}] page ${page}: parsed=${items.length}, new=${added}`);
-    if (added === 0) {
-      console.log(`[${target.gameId}] page ${page}: no new items, stop`);
-      break;
-    }
-
-    await sleep(DELAY_MS);
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} on page ${page}`);
   }
 
-  return collected;
+  // レスポンスは EUC-JP なので変換が必要
+  const buf = await res.arrayBuffer();
+  const html = new TextDecoder("euc-jp").decode(buf);
+  return html;
 }
 
 async function main() {
-  const seenLinks = new Set();
-  const allItems = [];
+  const all = [];
+  const seen = new Set(); // URL重複防止
 
-  for (const target of TARGETS) {
-    const items = await fetchTargetPages(target, seenLinks);
-    allItems.push(...items);
+  let page = 1;
+
+  while (true) {
+    console.log(`Fetching page ${page}...`);
+    const html = await fetchPage(page);
+    const items = parseArticles(html);
+
+    console.log(`  -> ${items.length} items`);
+
+    // ★ここが重要：記事が0件なら終了
+    if (items.length === 0) {
+      console.log("記事が0件になったので終了します");
+      break;
+    }
+
+    for (const item of items) {
+      if (seen.has(item.url)) continue;
+      seen.add(item.url);
+      all.push(item);
+    }
+
+    page += 1;
+
+    // サーバー負荷を少し下げる
+    await new Promise((r) => setTimeout(r, 1000));
   }
 
-  allItems.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  console.log(`合計: ${all.length} 件`);
 
-  const sqlLines = allItems.map(
-    (item) =>
-      `INSERT OR IGNORE INTO news (title, link, date, source) VALUES ('${sqlEscape(item.title)}', '${sqlEscape(item.link)}', '${sqlEscape(item.date)}', '4gamernet');`
+  // 結果をファイルに保存
+  await fs.writeFile(
+    "4gamer-articles.json",
+    JSON.stringify(all, null, 2),
+    "utf8"
   );
 
-  await fs.writeFile("4gamer_backfill.sql", sqlLines.join("\n") + "\n", "utf8");
-  console.log(`Wrote ${allItems.length} statements to 4gamer_backfill.sql`);
+  console.log("保存完了: 4gamer-articles.json");
 }
 
 main().catch((err) => {
