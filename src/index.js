@@ -79,13 +79,13 @@ const OTHERS_PINNED_ITEMS = [
   {
     title: "ポノスにご興味をお持ちの方へ 会社情報と福利厚生",
     link: "https://sites.google.com/ponos.co.jp/recruit/top",
-    label: "固定 · その他",
+    source: "others",
     isPinned: true,
   },
   {
     title: "ポノス社員インタビュー",
     link: "https://sites.google.com/ponos.co.jp/interview/interview-top",
-    label: "固定 · その他",
+    source: "others",
     isPinned: true,
   },
 ];
