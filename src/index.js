@@ -401,14 +401,6 @@ export default {
       }
 
       if (isProfilePage) {
-        const sourceNotesHtml = DATA_SOURCES.map(
-          (src) => `
-              <div class="source-note-item">
-                <h3>${src.name}</h3>
-                <p>${src.reason || ""}</p>
-              </div>
-            `
-        ).join("");
 
         const profileHtml = `<!DOCTYPE html>
       <html lang="ja">
@@ -455,30 +447,6 @@ export default {
             background: #e67e22;
             color: white;
           }
-          .source-note-lead {
-            color: #666;
-            font-size: 0.92em;
-            margin-bottom: 14px;
-          }
-          .source-notes {
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-          }
-          .source-note-item {
-            padding-left: 12px;
-            border-left: 3px solid #f0d5bc;
-          }
-          .source-note-item h3 {
-            margin: 0 0 4px;
-            font-size: 1em;
-            color: #2c3e50;
-          }
-          .source-note-item p {
-            margin: 0;
-            font-size: 0.93em;
-            color: #555;
-          }
         </style>
         <link rel="alternate" type="application/rss+xml" title="ポノス・にゃんこニュースまとめ" href="/feed.xml" />
       </head>
@@ -500,9 +468,6 @@ export default {
               ネット上にはポノスへのインタビュー記事のような良い記事がたくさんあるのに、ポノスが全く広報しないので代わりに作りました。<br>
               ツイ廃なので本当は自動ツイートとかしたかったんだけど、xAPIが有料化しちゃったのでRSS配信で代用してます。
             </p>
-            <div class="source-notes">
-              ${sourceNotesHtml}
-            </div>
           </div>
         </div>
         ${footerHtml}
