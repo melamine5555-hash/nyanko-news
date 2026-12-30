@@ -898,16 +898,21 @@ async function fetchTextWithCheck(
 }
 
 // RSS / RDF の <item> 群からタイトル・URL・日付を抽出する
-function parseRssOrRdfItems(xmlText, baseUrl, { allowRdfAbout = false, excludeRoot4Gamer = false } = {}) {
+function parseRssOrRdfItems(
+  xmlText,
+  baseUrl,
+  { allowRdfAbout = false, excludeRoot4Gamer = false, debugLabel = "" } = {}
+) {
   const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
   const candidates = [];
   let match;
+  let idx = 0;
 
   while ((match = itemRegex.exec(xmlText)) !== null) {
+    idx += 1;
     const itemTag = match[0];
     const itemContent = match[1];
 
-    // RDF 形式の rdf:about や各種日付タグを拾う
     const aboutMatch = allowRdfAbout ? itemTag.match(/\srdf:about=["']([^"']+)["']/i) : null;
     const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
     const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
@@ -921,18 +926,38 @@ function parseRssOrRdfItems(xmlText, baseUrl, { allowRdfAbout = false, excludeRo
       (linkMatch && stripCdata(linkMatch[1])) ||
       (aboutMatch && aboutMatch[1].trim()) ||
       "";
-    if (!title || !rawLink) continue;
 
-    // 相対URLを解決し、http/https 以外や 4Gamer ルートURLを除外
+    if (!title || !rawLink) {
+      if (debugLabel) {
+        console.log(
+          `${debugLabel} skip#${idx} reason=empty titleLen=${title.length} rawLink=${JSON.stringify(rawLink)}`
+        );
+      }
+      continue;
+    }
+
     let link = "";
     try {
       const parsed = new URL(rawLink, baseUrl);
-      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") continue;
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+        if (debugLabel) {
+          console.log(`${debugLabel} skip#${idx} reason=protocol rawLink=${JSON.stringify(rawLink)}`);
+        }
+        continue;
+      }
       if (excludeRoot4Gamer && parsed.hostname === "www.4gamer.net" && parsed.pathname === "/") {
+        if (debugLabel) {
+          console.log(`${debugLabel} skip#${idx} reason=root4gamer link=${parsed.toString()}`);
+        }
         continue;
       }
       link = parsed.toString();
-    } catch {
+    } catch (err) {
+      if (debugLabel) {
+        console.log(
+          `${debugLabel} skip#${idx} reason=url_error rawLink=${JSON.stringify(rawLink)} err=${err?.message || err}`
+        );
+      }
       continue;
     }
 
@@ -1191,6 +1216,7 @@ async function collectFourGamerFeeds(env, runAt, triggerType, insertOptions = {}
         const items = parseRssOrRdfItems(xmlText, feed.url, {
           allowRdfAbout: true,
           excludeRoot4Gamer: true,
+          debugLabel: feed.label,
         });
         const has18016 = items.some((x) => x.link.includes("20261118016"));
         console.log(
