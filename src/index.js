@@ -824,6 +824,7 @@ export default {
 // 収集処理（共通ヘルパー群）
 // ============================================================================
 
+// XML の CDATA ラッパー（<![CDATA[ ... ]]>）を取り除いて前後空白を削る
 function stripCdata(text = "") {
   return text.replace(/<!\[CDATA\[|\]\]>/g, "").trim();
 }
@@ -834,11 +835,13 @@ function toJstDateString(rawDate = "") {
   const cleaned = stripCdata(rawDate);
   if (!cleaned) return "";
 
+  // タイムゾーン指定がない YYYY-MM-DD はそのまま返す
   const isoMatch = cleaned.match(/^(\d{4}-\d{2}-\d{2})/);
   if (isoMatch && !cleaned.includes("T") && !cleaned.includes("+") && !cleaned.endsWith("Z")) {
     return isoMatch[1];
   }
 
+  // 有効な日時文字列なら +9時間して JST の日付部分を切り出す
   const parsed = new Date(cleaned);
   if (!Number.isNaN(parsed.getTime())) {
     return new Date(parsed.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -846,10 +849,13 @@ function toJstDateString(rawDate = "") {
   return cleaned.slice(0, 10);
 }
 
+// 指定ミリ秒だけ待機する
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// 429 や 5xx 系をリトライしつつテキストを取得する
+// XML 宣言の encoding（例: EUC-JP / Shift_JIS）があれば ArrayBuffer から再デコードする
 async function fetchTextWithCheck(
   url,
   headers = DEFAULT_HEADERS,
@@ -860,7 +866,19 @@ async function fetchTextWithCheck(
     try {
       const response = await fetch(url, { headers });
       if (response.ok) {
-        return response.text();
+        const buffer = await response.arrayBuffer();
+        const asciiHead = new TextDecoder("ascii", { fatal: false }).decode(buffer.slice(0, 256));
+        const encMatch = asciiHead.match(/encoding=["']([^"']+)["']/i);
+        const encoding = encMatch?.[1]?.trim();
+
+        if (encoding && !/^utf-?8$/i.test(encoding)) {
+          try {
+            return new TextDecoder(encoding).decode(buffer);
+          } catch {
+            // 未対応エンコーディングなら UTF-8 へフォールバック
+          }
+        }
+        return new TextDecoder("utf-8").decode(buffer);
       }
       const isRetryable = response.status === 429 || response.status >= 500;
       const err = new Error(`HTTP ${response.status}`);
@@ -879,8 +897,14 @@ async function fetchTextWithCheck(
   throw lastError;
 }
 
-function parseRssOrRdfItems(xmlText, baseUrl, { allowRdfAbout = false, excludeRoot4Gamer = false } = {}) {
-  const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
+// RSS / RDF の <item> 群からタイトル・URL・日付を抽出する
+function parseRssOrRdfItems(
+  xmlText,
+  baseUrl,
+  { allowRdfAbout = false } = {}
+) {
+  // <image ...> などを誤認しないよう、タグ名直後が空白または '>' の <item> のみ対象にする
+  const itemRegex = /<item(?=\s|>)[^>]*>([\s\S]*?)<\/item>/gi;
   const candidates = [];
   let match;
 
@@ -888,6 +912,7 @@ function parseRssOrRdfItems(xmlText, baseUrl, { allowRdfAbout = false, excludeRo
     const itemTag = match[0];
     const itemContent = match[1];
 
+    // RDF 形式の rdf:about や各種日付タグを拾う
     const aboutMatch = allowRdfAbout ? itemTag.match(/\srdf:about=["']([^"']+)["']/i) : null;
     const titleMatch = itemContent.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
     const linkMatch = itemContent.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
@@ -903,13 +928,11 @@ function parseRssOrRdfItems(xmlText, baseUrl, { allowRdfAbout = false, excludeRo
       "";
     if (!title || !rawLink) continue;
 
+    // 相対URLを解決し、http/https 以外を除外（4Gamer専用ルート除外は不要）
     let link = "";
     try {
       const parsed = new URL(rawLink, baseUrl);
       if (parsed.protocol !== "https:" && parsed.protocol !== "http:") continue;
-      if (excludeRoot4Gamer && parsed.hostname === "www.4gamer.net" && parsed.pathname === "/") {
-        continue;
-      }
       link = parsed.toString();
     } catch {
       continue;
@@ -922,6 +945,7 @@ function parseRssOrRdfItems(xmlText, baseUrl, { allowRdfAbout = false, excludeRo
   return candidates;
 }
 
+// D1 の news テーブルに既に存在する link をチャンク単位で照会する
 async function findExistingLinks(env, links, chunkSize = 50) {
   const existing = new Set();
   const uniqueLinks = Array.from(new Set((links || []).filter(Boolean)));
@@ -942,7 +966,9 @@ async function findExistingLinks(env, links, chunkSize = 50) {
   return existing;
 }
 
+// 重複を除いた記事を D1 にバッチ INSERT（INSERT OR IGNORE）する
 async function insertNewsBatch(env, source, items, { chunkSize = 50, skipExistingCheck = false } = {}) {
+  // 同一バッチ内のリンク重複を排除
   const uniqueByLink = new Map();
   for (const item of items || []) {
     if (item?.link && !uniqueByLink.has(item.link)) {
@@ -952,6 +978,7 @@ async function insertNewsBatch(env, source, items, { chunkSize = 50, skipExistin
   const uniqueItems = Array.from(uniqueByLink.values());
   if (uniqueItems.length === 0) return { fetchedCount: 0, insertedCount: 0 };
 
+  // 必要に応じて DB 既存リンクと突き合わせ
   let newItems = uniqueItems;
   if (!skipExistingCheck) {
     const existingLinks = await findExistingLinks(
@@ -962,6 +989,7 @@ async function insertNewsBatch(env, source, items, { chunkSize = 50, skipExistin
     newItems = uniqueItems.filter((item) => !existingLinks.has(item.link));
   }
 
+  // バッチ実行して実際の挿入件数を集計
   let insertedCount = 0;
   for (let i = 0; i < newItems.length; i += chunkSize) {
     const chunk = newItems.slice(i, i + chunkSize);
@@ -979,6 +1007,7 @@ async function insertNewsBatch(env, source, items, { chunkSize = 50, skipExistin
   return { fetchedCount: uniqueItems.length, insertedCount };
 }
 
+// 収集実行の履歴を ingest_runs テーブルへ記録する
 async function recordIngestRun(env, entry) {
   if (!env?.DB) return;
   try {
@@ -1002,6 +1031,7 @@ async function recordIngestRun(env, entry) {
   }
 }
 
+// 1ソース分の取得・保存・ログ記録をまとめて実行する
 async function runSourceIngest(env, runAt, triggerType, sourceKey, loader, insertOptions = {}) {
   try {
     const items = await loader();
@@ -1032,6 +1062,7 @@ async function runSourceIngest(env, runAt, triggerType, sourceKey, loader, inser
   }
 }
 
+// gamebiz 記事HTMLから企業・タグ判定用のスコープ部分を抽出する
 function extractGamebizScopeHtml(html) {
   const scopePatterns = [
     /<div[^>]*class=["'][^"']*article__companies[^"']*["'][^>]*>[\s\S]*?(?:<\/article>|<\/main>|<section|<footer|$)/i,
@@ -1044,6 +1075,7 @@ function extractGamebizScopeHtml(html) {
     if (m?.[0]) scopes.push(m[0]);
   }
 
+  // 本文内の企業・タグリンクも補助的に抽出
   const articleMatch = html.match(/<article[^>]*>([\s\S]*?)<\/article>/i);
   if (articleMatch?.[1]) {
     const linkMatches = articleMatch[1].match(
@@ -1057,22 +1089,27 @@ function extractGamebizScopeHtml(html) {
   return scopes.join("\n");
 }
 
+// データソース別の取得ローダー定義
 const INGEST_LOADERS = {
+  // PR TIMES（ポノス company_id=36495）
   prtimescom: async () => {
     const xmlText = await fetchTextWithCheck("https://prtimes.com/companyrdf.php?company_id=36495");
     return parseRssOrRdfItems(xmlText, "https://prtimes.com/", { allowRdfAbout: true });
   },
 
+  // ポノス公式フィード
   ponosjp: async () => {
     const xmlText = await fetchTextWithCheck("https://www.ponos.jp/feed/");
     return parseRssOrRdfItems(xmlText, "https://www.ponos.jp/");
   },
 
+  // にゃんこポータル
   battlecatsclub: async () => {
     const xmlText = await fetchTextWithCheck("https://battlecats.club/news/feed/");
     return parseRssOrRdfItems(xmlText, "https://battlecats.club/");
   },
 
+  // gamebiz（フィード最新20件から未登録記事のHTMLを確認し、対象マーカー一致分のみ採用）
   gamebizjp: async (env) => {
     const markers = ["/companies/3559", "/news/tag/2097"];
     const xmlText = await fetchTextWithCheck("https://gamebiz.jp/feed.rss");
@@ -1124,31 +1161,66 @@ const INGEST_LOADERS = {
 
     return matchedItems;
   },
-
-  "4gamernet": async () => {
-    const rssUrls = [
-      "https://www.4gamer.net/games/193/G019360/contents.xml",
-      "https://www.4gamer.net/games/202/G020293/contents.xml",
-    ];
-    const allItems = [];
-    for (const rssUrl of rssUrls) {
-      const xmlText = await fetchTextWithCheck(rssUrl);
-      allItems.push(
-        ...parseRssOrRdfItems(xmlText, rssUrl, {
-          allowRdfAbout: true,
-          excludeRoot4Gamer: true,
-        })
-      );
-    }
-    return allItems;
-  },
 };
 
+// =========================================================================
+// ★ 4Gamer RSS 分離ローダー（G019360 / G020293 を個別に runSourceIngest）
+// =========================================================================
+const FOURGAMER_FEEDS = [
+  {
+    label: "4gamernet:G019360",
+    url: "https://www.4gamer.net/games/193/G019360/contents.xml", // iPhone/iPad G019360
+  },
+  {
+    label: "4gamernet:G020293",
+    url: "https://www.4gamer.net/games/202/G020293/contents.xml", // Android G020293
+  },
+];
+
+async function collectFourGamerFeeds(env, runAt, triggerType, insertOptions = {}) {
+  let totalInserted = 0;
+
+  for (const feed of FOURGAMER_FEEDS) {
+    const inserted = await runSourceIngest(
+      env,
+      runAt,
+      triggerType,
+      "4gamernet",
+      async () => {
+        // RDF フィードを取得し、通常時の parsed ログは出さず 0 件時のみ警告する
+        const xmlText = await fetchTextWithCheck(feed.url);
+        const items = parseRssOrRdfItems(xmlText, feed.url, {
+          allowRdfAbout: true,
+        });
+        if (items.length === 0) {
+          console.warn(`${feed.label} parsed=0`);
+        }
+        return items;
+      },
+      insertOptions
+    );
+    totalInserted += inserted;
+  }
+
+  return totalInserted;
+}
+
+// 全 DATA_SOURCES を順番に収集し、サマリーログを出力する
 async function collectNews(env, triggerType = "scheduled") {
   const runAt = new Date().toISOString();
   const counts = {};
 
   for (const src of DATA_SOURCES) {
+    if (src.key === "4gamernet") {
+      counts[src.key] = await collectFourGamerFeeds(
+        env,
+        runAt,
+        triggerType,
+        src.ingestOptions || {}
+      );
+      continue;
+    }
+
     const loader = INGEST_LOADERS[src.key];
     if (!loader) continue;
     counts[src.key] = await runSourceIngest(
