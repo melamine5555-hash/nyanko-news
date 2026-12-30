@@ -1187,12 +1187,14 @@ async function collectFourGamerFeeds(env, runAt, triggerType, insertOptions = {}
       triggerType,
       "4gamernet",
       async () => {
-        // RDF フィードを取得し、一時的な先頭 <item> 切り分けログなしで全記事を抽出する
+        // RDF フィードを取得し、通常時の parsed ログは出さず 0 件時のみ警告する
         const xmlText = await fetchTextWithCheck(feed.url);
         const items = parseRssOrRdfItems(xmlText, feed.url, {
           allowRdfAbout: true,
         });
-        console.log(`${feed.label} parsed=${items.length}`);
+        if (items.length === 0) {
+          console.warn(`${feed.label} parsed=0`);
+        }
         return items;
       },
       insertOptions
