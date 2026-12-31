@@ -27,7 +27,7 @@ persist = true
 enabled = true
 
 [triggers]
-crons = ["*/5 * * * *"]
+crons = ["0 */1 * * *"]
 
 [[previews.d1_databases]]
 binding = "DB"
